@@ -186,12 +186,20 @@ msgstr ""
 msgid "The Authorize Application request could not be loaded."
 msgstr ""
 
+#: site/components/core/tools.js:28
+msgid "The Tools page could not be loaded."
+msgstr ""
+
 #: site/components/core/edit-comments.js:546
 msgid "The comments could not be loaded."
 msgstr ""
 
 #: site/components/core/file-editor.js:321
 msgid "The file editor could not be loaded."
+msgstr ""
+
+#: site/components/core/import.js:291
+msgid "The importers could not be loaded."
 msgstr ""
 
 #: site/components/core/link-edit.js:249

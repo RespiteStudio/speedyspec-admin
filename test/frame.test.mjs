@@ -388,19 +388,22 @@ test( 'PageHost focuses the page\'s own h1 after a navigation when heading.inPag
 	assert.ok( render.focused === heading, 'the page\'s own h1 has focus' );
 } );
 
-test( 'PageHost keeps its h1 without heading.inPage', async () => {
+const keepsHostHeading = ( name, data, text ) => test( 'PageHost keeps its h1 without heading.inPage: ' + name, async () => {
 	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'p', 'page' ); } } );
 	const contract = { contract: { id: 'acme/page', version: '1.0.0', props: {}, slots: {}, emits: [] } };
-	for ( const [ data, text ] of [ [ { heading: { title: 'X' } }, 'X' ], [ { heading: { title: 'X', inPage: false } }, 'X' ], [ { heading: { inPage: 'yes' } }, 'Title of acme.php' ], [ {}, 'Title of acme.php' ] ] ) {
-		const page = pageFor( 'acme.php', 'acme/page', { module: module( Page, contract ), data } );
-		const view = mount( () => h( PageHost, { page } ) );
-		await flush();
-		const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
-		assert.equal( headings.length, 1 );
-		assert.ok( hasClass( headings[ 0 ], 'wp-heading-inline' ) );
-		assert.equal( textOf( headings[ 0 ] ), text );
-	}
+	const page = pageFor( 'acme.php', 'acme/page', { module: module( Page, contract ), data } );
+	const view = mount( () => h( PageHost, { page } ) );
+	await flush();
+	const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( headings.length, 1 );
+	assert.ok( hasClass( headings[ 0 ], 'wp-heading-inline' ) );
+	assert.equal( textOf( headings[ 0 ] ), text );
+	view.app.unmount();
 } );
+keepsHostHeading( 'heading.title', { heading: { title: 'X' } }, 'X' );
+keepsHostHeading( 'inPage false', { heading: { title: 'X', inPage: false } }, 'X' );
+keepsHostHeading( 'a non-true inPage', { heading: { inPage: 'yes' } }, 'Title of acme.php' );
+keepsHostHeading( 'no heading', {}, 'Title of acme.php' );
 
 test( 'PageHost shows a translated message, and no notice, for a core contract that cannot be resolved', async ( t ) => {
 	const warnings = quiet( t );

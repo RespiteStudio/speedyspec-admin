@@ -253,12 +253,12 @@ export default {
 			reported.value = null;
 			pageFocus.legacy = false;
 			await nextTick();
+			// A page with its own h1 (heading.inPage) shows it once its implementation is resolved.
+			focusPending = ! heading.value && headingInPage.value;
 			if ( heading.value ) {
 				heading.value.focus();
 				return;
 			}
-			// A page with its own h1 (heading.inPage) shows it once its implementation is resolved.
-			focusPending = headingInPage.value;
 			focusOwnHeading();
 		} );
 

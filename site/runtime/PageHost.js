@@ -89,7 +89,9 @@ const LEGACY = 'core/legacy';
  * screen, which loads its own, and a page that cannot be shown get none.
  *
  * The top-level heading is the page's title, or the classic screen's own heading when the page's
- * data gives one as text (`heading.title`, core/frame 1.3.0).
+ * data gives one as text (`heading.title`, core/frame 1.3.0). A page whose data says
+ * `heading.inPage` renders its own `h1` (core/frame 1.4.0): the host renders none, and focuses the
+ * page's first `h1` after a navigation.
  *
  * The document title is the page's title, or the one its answers gave the frame
  * (`frameTitle`, from frameChannel.setTitle()) until the path changes.
@@ -108,6 +110,7 @@ export default {
 	},
 	setup( props ) {
 		const heading = ref( null );
+		const root = shallowRef( null );
 		const isLegacy = computed( () => props.page.component === LEGACY );
 		const reported = shallowRef( null ); // { path, title } of the frame's last screen.
 		// Reactive: the legacy page reacts to `legacy` whichever watcher runs first.
@@ -227,6 +230,17 @@ export default {
 			}
 		} );
 
+		// 1.4.0: the page renders its own `h1` (known with the page entry, so none flashes).
+		const headingInPage = computed( () => props.page.data?.heading?.inPage === true );
+		// The page's own h1 (heading.inPage) is focused when it shows, after a navigation.
+		let focusPending = false;
+		const focusOwnHeading = () => {
+			const own = focusPending ? root.value?.querySelector?.( 'h1' ) : null;
+			if ( own ) {
+				focusPending = false;
+				own.focus();
+			}
+		};
 		watch( visit, async () => {
 			refused.value = false;
 			clearPageState();
@@ -239,7 +253,13 @@ export default {
 			reported.value = null;
 			pageFocus.legacy = false;
 			await nextTick();
-			heading.value?.focus();
+			if ( heading.value ) {
+				heading.value.focus();
+				return;
+			}
+			// A page with its own h1 (heading.inPage) shows it once its implementation is resolved.
+			focusPending = headingInPage.value;
+			focusOwnHeading();
 		} );
 
 		// The title the page's answers gave the frame (frameChannel.setTitle()), until the path changes.
@@ -277,7 +297,12 @@ export default {
 		// changes, set once its implementation is resolved.
 		const pageHelp = inject( 'pageHelp', null );
 		watch( visit, () => pageHelp?.set( null ) );
-		const onResolved = ( result ) => pageHelp?.set( isLegacy.value ? null : result?.help ?? null );
+		const onResolved = ( result ) => {
+			pageHelp?.set( isLegacy.value ? null : result?.help ?? null );
+			if ( focusPending ) {
+				nextTick( focusOwnHeading );
+			}
+		};
 		watch( forbidden, ( value ) => pageHelp?.hide( value ), { immediate: true } );
 		onBeforeUnmount( () => {
 			pageHelp?.set( null );
@@ -291,12 +316,12 @@ export default {
 			return typeof title === 'string' && title !== '' ? title : props.page.title;
 		} );
 
-		return { visit, headingText, reloading, heading, isLegacy, unresolvedMessage, onNavigated, forbidden, onForbidden, onResolved, errorRouter, forbiddenMarkup, InlineMarkup, prepare, onFailed };
+		return { visit, root, headingInPage, headingText, reloading, heading, isLegacy, unresolvedMessage, onNavigated, forbidden, onForbidden, onResolved, errorRouter, forbiddenMarkup, InlineMarkup, prepare, onFailed };
 	},
 	template: `
 		<ErrorScreen v-if="forbidden" id="wp-admin-page" kind="forbidden" :router="errorRouter" :markup="forbiddenMarkup" :markup-component="InlineMarkup" :data-path="page.path" />
-		<main v-else id="wp-admin-page" :class="[ 'wrap', 'wp-admin-page', { 'wp-admin-page--legacy': isLegacy } ]" :data-path="page.path" :data-component="page.component" :aria-busy="busy ? 'true' : null">
-			<h1 ref="heading" class="wp-heading-inline" tabindex="-1">{{ headingText }}</h1>
+		<main v-else ref="root" id="wp-admin-page" :class="[ 'wrap', 'wp-admin-page', { 'wp-admin-page--legacy': isLegacy } ]" :data-path="page.path" :data-component="page.component" :aria-busy="busy ? 'true' : null">
+			<h1 v-if="! headingInPage" ref="heading" class="wp-heading-inline" tabindex="-1">{{ headingText }}</h1>
 			<Contracted
 				v-if="! reloading"
 				:key="isLegacy ? 'core/legacy' : visit"

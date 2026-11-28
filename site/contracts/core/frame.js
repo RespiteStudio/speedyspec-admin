@@ -30,10 +30,11 @@
  * 1.1.0 added `frameChannel`.
  * 1.2.0: `screenOptions.set()` also takes `tableColumnsLegend`.
  * 1.3.0: the heading is the data's `heading.title` when it gives one.
+ * 1.4.0: `heading.inPage` leaves the h1 to the page.
  */
 export default {
 	id: 'core/frame',
-	version: '1.3.0',
+	version: '1.4.0',
 	props: {
 		manifest: { type: 'Object', required: true },
 		// The page host renders the page title (or its data's `heading.title`) as the top-level heading: page implementations must not render their own.

@@ -76,8 +76,9 @@ test( 'contract files have exactly the required shape', () => {
 		// 1.1.0: notices with `html`, captured from the page's classic admin notices; the frame's `frameChannel`.
 		// 1.2.0: the frame's `screenOptions.set()` takes `tableColumnsLegend`.
 		// 1.3.0: the page's heading is its data's `heading.title` when it gives one.
+		// 1.4.0: `heading.inPage` leaves the h1 to the page.
 		// 1.1.0 (admin-bar): the optional `homeUrl`, for the site link.
-		assert.equal( contract.version, name === 'frame' ? '1.3.0' : name === 'notices' || name === 'admin-bar' ? '1.1.0' : '1.0.0', name );
+		assert.equal( contract.version, name === 'frame' ? '1.4.0' : name === 'notices' || name === 'admin-bar' ? '1.1.0' : '1.0.0', name );
 		assert.deepEqual( Object.keys( contract.slots ), SLOTS[ name ], name + ' slots' );
 		for ( const slot of Object.values( contract.slots ) ) {
 			assert.deepEqual( Object.keys( slot ), [ 'props' ] );
@@ -356,6 +357,49 @@ test( 'PageHost shows the data\'s heading.title in the h1 when it gives one, as 
 	assert.equal( await heading( { heading: { title: [ 'x' ] } } ), 'Title of acme.php' );
 	assert.equal( await heading( { heading: 'Plain string' } ), 'Title of acme.php' );
 	assert.equal( await heading( {} ), 'Title of acme.php' );
+} );
+
+test( 'PageHost leaves the h1 to a page whose data says heading.inPage', async () => {
+	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'div', { class: 'about__header' }, [ h( 'h1', { tabindex: '-1' }, 'Own' ) ] ); } } );
+	const contract = { contract: { id: 'acme/own', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	const page = pageFor( 'about.php', 'acme/own', { module: module( Page, contract ), data: { heading: { inPage: true } } } );
+	const view = mount( () => h( PageHost, { page } ) );
+	await flush();
+	const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( headings.length, 1 );
+	assert.equal( textOf( headings[ 0 ] ), 'Own' );
+	assert.equal( hasClass( headings[ 0 ], 'wp-heading-inline' ), false );
+} );
+
+test( 'PageHost focuses the page\'s own h1 after a navigation when heading.inPage', async () => {
+	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'div', [ h( 'h1', { tabindex: '-1' }, 'Own ' + this.page.path ) ] ); } } );
+	const contract = { contract: { id: 'acme/own', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	const specifier = module( Page, contract );
+	const current = Vue.shallowRef( pageFor( 'a.php', 'acme/own', { module: specifier, data: { heading: { inPage: true } } } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ) );
+	await flush();
+	assert.equal( render.focused, null, 'no focus move on the first page' );
+	// The fake DOM has no querySelector (enabling it for the file would make code that feature-detects a real DOM take it for one).
+	find( view.container, byTag( 'main' ) ).querySelector = ( selector ) => find( find( view.container, byTag( 'main' ) ), byTag( selector ) );
+	current.value = pageFor( 'b.php', 'acme/own', { module: specifier, data: { heading: { inPage: true } } } );
+	await flush();
+	const heading = find( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( textOf( heading ), 'Own b.php' );
+	assert.ok( render.focused === heading, 'the page\'s own h1 has focus' );
+} );
+
+test( 'PageHost keeps its h1 without heading.inPage', async () => {
+	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'p', 'page' ); } } );
+	const contract = { contract: { id: 'acme/page', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	for ( const [ data, text ] of [ [ { heading: { title: 'X' } }, 'X' ], [ { heading: { title: 'X', inPage: false } }, 'X' ], [ { heading: { inPage: 'yes' } }, 'Title of acme.php' ], [ {}, 'Title of acme.php' ] ] ) {
+		const page = pageFor( 'acme.php', 'acme/page', { module: module( Page, contract ), data } );
+		const view = mount( () => h( PageHost, { page } ) );
+		await flush();
+		const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+		assert.equal( headings.length, 1 );
+		assert.ok( hasClass( headings[ 0 ], 'wp-heading-inline' ) );
+		assert.equal( textOf( headings[ 0 ] ), text );
+	}
 } );
 
 test( 'PageHost shows a translated message, and no notice, for a core contract that cannot be resolved', async ( t ) => {

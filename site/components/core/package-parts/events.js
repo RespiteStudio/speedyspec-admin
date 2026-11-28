@@ -1,5 +1,5 @@
 /*
- * The document events of updates.js, which the native Plugins and Themes pages trigger so that plugin
+ * The document events of updates.js, which the native Plugins, Themes and Import pages trigger so that plugin
  * scripts listening for them still hear them (owner ruling "Native, plugin form lost": the
  * `updates` script itself is never loaded on these pages, so `wp.updates` is absent).
  *
@@ -116,6 +116,10 @@ export const EVENTS = Object.freeze( [
 	'wp-theme-deleting',
 	'wp-theme-delete-success',
 	'wp-theme-delete-error',
+	// The importer install on Import (updates.js installImporterSuccess() and installImporterError()),
+	// with the classic response shape: `slug`, `pluginName`, `activateUrl`, `errorCode`, `errorMessage`.
+	'wp-importer-install-success',
+	'wp-importer-install-error',
 ] );
 
 /**

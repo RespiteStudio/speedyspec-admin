@@ -76,6 +76,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/user-edit.js',
 	'site/components/core/user-edit/',
 	'site/components/core/authorize-application.js',
+	// The About pages (about.php, credits.php, freedoms.php, privacy.php, contribute.php).
+	'site/components/core/about.js',
+	'site/components/core/about/',
 	// The Connection Information dialog (request_filesystem_credentials()) and the plugin information
 	// dialog (install_plugin_information()), shared by the Plugins pages.
 	'site/components/core/filesystem-credentials.js',

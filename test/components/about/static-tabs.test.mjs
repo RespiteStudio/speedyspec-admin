@@ -90,7 +90,7 @@ test( 'Get Involved: the lists, with the first words in strong', async () => {
 	expect( languages.some( ( li ) => li.find( 'strong' ).exists() ) ).toBe( false );
 } );
 
-test( 'Get Involved: the headings, the paragraphs, the four images and the link to the teams', async () => {
+test( 'Get Involved: the headings, the paragraphs, the three images and the link to the teams', async () => {
 	const wrapper = await mountAbout( aboutData( 'contribute' ) );
 	expect( wrapper.findAll( 'h2' ).map( ( h2 ) => [ h2.text(), h2.classes( 'is-smaller-heading' ) ] ) ).toEqual( [
 		[ 'No-code contribution', true ],

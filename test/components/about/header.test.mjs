@@ -9,9 +9,12 @@ import { HOSTILE, aboutData } from './data.mjs';
 const IDS = [ 'about', 'credits', 'freedoms', 'privacy', 'contribute' ];
 const mountHeader = ( data ) => mountPart( Header, { props: { data } } );
 
+const bodyClass = document.body.className;
+
 beforeEach( () => window.history.pushState( {}, '', '/wp-admin/about.php' ) );
 afterEach( () => {
 	window.history.pushState( {}, '', '/' );
+	document.body.className = bodyClass;
 	document.body.innerHTML = '';
 	delete window.__ran;
 } );

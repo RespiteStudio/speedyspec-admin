@@ -6,6 +6,8 @@ import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { aboutData, loadContracts, mountAbout } from './data.mjs';
 
+const bodyClass = document.body.className;
+
 beforeEach( async () => {
 	window.history.pushState( {}, '', '/wp-admin/freedoms.php' );
 	contracts.configure( { replacements: {}, slots: {} } );
@@ -14,7 +16,7 @@ beforeEach( async () => {
 afterEach( () => {
 	resetContracts();
 	document.body.innerHTML = '';
-	document.body.className = '';
+	document.body.className = bodyClass;
 	window.history.pushState( {}, '', '/' );
 } );
 

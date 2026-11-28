@@ -38,6 +38,33 @@ export const aboutData = ( tab = 'about', context = 'site', over = {} ) => ( {
 	...over,
 } );
 
+/** A credits `people` group. */
+export const peopleGroup = ( slug, title, compact, people ) => ( { slug, title, type: 'people', compact, people } );
+export const person = ( username, name, title = null ) => ( {
+	username,
+	name,
+	profileUrl: 'https://profiles.wordpress.org/' + username + '/',
+	avatar: { src: 'https://secure.gravatar.com/avatar/' + username + '?s=160', src2x: 'https://secure.gravatar.com/avatar/' + username + '?s=320' },
+	title,
+} );
+
+/** The credits of an answer with the four blocks. */
+export const fullCredits = () => ( { blocks: [
+	{ id: 'core', groups: [
+		peopleGroup( 'core-developers', 'Project Leadership', false, [ person( 'matt', 'Matt Mullenweg', 'Project Lead' ), person( 'ana', 'Ana Díaz', null ) ] ),
+		peopleGroup( 'contributing-developers', null, true, [ person( 'bob', 'Bob' ) ] ),
+	] },
+	{ id: 'props', groups: [
+		peopleGroup( 'props', 'Core Contributors to WordPress 6.5', true, [ person( 'cy', 'Cy' ) ] ),
+	] },
+	{ id: 'translators', groups: [
+		{ slug: 'validators', title: 'Translators', type: 'list', markup: '<a href="https://profiles.wordpress.org/dee/">Dee</a>, <a href="https://profiles.wordpress.org/eli/">Eli</a>' },
+	] },
+	{ id: 'libraries', groups: [
+		{ slug: 'libraries', title: 'External Libraries', type: 'libraries', markup: '<a href="https://example.org/lib">Lib</a>, <a href="javascript:window.__ran=1">Bad</a>' },
+	] },
+] } );
+
 export const loadContracts = () => fillContracts( [ 'about' ] );
 
 /** Mounts the page (`core/about`) with `data`, the way the router mounts it. */

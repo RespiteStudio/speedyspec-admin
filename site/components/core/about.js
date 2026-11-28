@@ -2,6 +2,8 @@ import { computed } from 'vue';
 import { SlotOutlet } from '../../runtime/slots.js';
 import { usePageChrome } from './list-table-parts/page-chrome.js';
 import AboutHeader from './about/header.js';
+import WhatsNew from './about/whats-new.js';
+import Credits from './about/credits.js';
 import Privacy from './about/privacy.js';
 import Contribute from './about/contribute.js';
 import Freedoms from './about/freedoms.js';
@@ -10,10 +12,9 @@ import Freedoms from './about/freedoms.js';
 export const stylesheets = [ 'about' ];
 
 /*
- * What each tab shows under the header. A tab without an entry shows the header alone; the
- * What's New and Credits parts join this map.
+ * What each tab shows under the header. A tab without an entry shows the header alone.
  */
-const PARTS = { privacy: Privacy, contribute: Contribute, freedoms: Freedoms };
+const PARTS = { about: WhatsNew, credits: Credits, privacy: Privacy, contribute: Contribute, freedoms: Freedoms };
 
 /**
  * Default implementation of core/about: the About pages' `div.about__container` (the page host's

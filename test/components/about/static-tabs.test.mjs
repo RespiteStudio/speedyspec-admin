@@ -127,9 +127,3 @@ test( 'before-content and after-content render a slotted part with the data, aro
 	expect( children.at( -1 ) ).toBe( 'after' );
 	expect( children.indexOf( 'about__header' ) ).toBe( 1 );
 } );
-
-test( 'the tabs What\'s New and Credits render the header and no content yet (the map is extended by their parts)', async () => {
-	const wrapper = await mountAbout( aboutData( 'credits' ) );
-	expect( wrapper.find( '.about__header h1' ).text() ).toBe( 'Contributors' );
-	expect( wrapper.find( '.about__section' ).exists() ).toBe( false );
-} );

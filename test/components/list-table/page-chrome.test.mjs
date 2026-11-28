@@ -3,11 +3,12 @@
 // (list-table-parts/page-chrome.js): one failure text (WordPress's message, that WordPress cannot
 // be reached, or the generic one), the errors of a refused form write, one follow (the page read
 // again when the answer leads to the address shown), the page actions (the failure notice that
-// takes the focus), the die-error block, and the title and body classes while a page is shown.
+// takes the focus), the die-error block, the title and body classes while a page is shown, and a
+// write route's admin context (contextRoute()).
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { mountPart } from '../../helpers/mount.mjs';
-import { DieError, failureText, followAnswer, formErrorsOf, isUnreachable, usePageActions, usePageChrome } from '../../../site/components/core/list-table-parts/page-chrome.js';
+import { DieError, contextRoute, failureText, followAnswer, formErrorsOf, isUnreachable, usePageActions, usePageChrome } from '../../../site/components/core/list-table-parts/page-chrome.js';
 import { noticeElementId } from '../../../site/runtime/notices.js';
 
 const BROKEN = 'An error occurred while processing your request. Please try again later.';
@@ -157,4 +158,20 @@ test( 'usePageActions: where() is the location given, else the pathname; follow(
 	expect( calls ).toEqual( [ { redirect: 'users.php?update=add' } ] );
 	const failureOnly = mountActions( {}, { pathname: '/wp-admin/profile.php', failureText: () => 'Strategy text.' } );
 	expect( failureOnly.where().pathname ).toBe( globalThis.location.pathname );
+} );
+
+test( 'contextRoute: the site context leaves the route as it is', () => {
+	expect( contextRoute( 'wp-admin/v1/users/bulk', 'site' ) ).toBe( 'wp-admin/v1/users/bulk' );
+} );
+
+test( 'contextRoute: the network context is appended to the route\'s query', () => {
+	expect( contextRoute( 'wp-admin/v1/network/sites/2/users/bulk', 'network' ) ).toBe( 'wp-admin/v1/network/sites/2/users/bulk?context=network' );
+} );
+
+test( 'contextRoute: a query the route has is kept, the context after it', () => {
+	expect( contextRoute( 'wp-admin/v1/network/sites?screen=x', 'network' ) ).toBe( 'wp-admin/v1/network/sites?screen=x&context=network' );
+} );
+
+test( 'contextRoute: the user context is appended too', () => {
+	expect( contextRoute( 'wp-admin/v1/users/me/color-scheme', 'user' ) ).toBe( 'wp-admin/v1/users/me/color-scheme?context=user' );
 } );

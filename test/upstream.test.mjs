@@ -219,7 +219,38 @@ test( 'plugin writes change own capabilities: activating, deactivating, updating
 	}
 } );
 
-test( 'a scrape loopback goes to WordPress: wp_edit_theme_plugin_file()\'s GET of a screen with both scrape parameters, whatever Sec-Fetch-Dest says', () => {
+test( 'network writes change own capabilities: a site\'s users, status or deletion can change one\'s own capabilities there', () => {
+	const screens = [
+		'/wp-admin/network/sites.php', '/wp-admin/network/site-new.php', '/wp-admin/network/site-info.php', '/wp-admin/network/site-users.php',
+		'/wp-admin/network/site-settings.php', '/wp-admin/network/site-themes.php', '/wp-admin/network/users.php', '/wp-admin/network/user-new.php',
+		'/wp-admin/network/settings.php', '/wp-admin/ms-delete-site.php', '/sites/2/wp-admin/ms-delete-site.php', '/wp-admin/Network/Site-Users.PHP',
+	];
+	for ( const path of screens ) {
+		assert.equal( changesOwnCapabilities( 'POST', path, '?id=2' ), true, `POST ${ path }` );
+		assert.equal( changesOwnCapabilities( 'GET', path, '?id=2' ), false, `GET ${ path }` );
+	}
+	for ( const [ method, path, search = '', headers = {} ] of [
+		// The native network writes (wp-admin/v1/network and every route under it), by path or rest_route.
+		[ 'POST', '/wp-json/wp-admin/v1/network/sites/2/users/bulk' ], [ 'POST', '/wp-json/', '?rest_route=/wp-admin/v1/network/sites/2/users/bulk' ],
+		[ 'POST', '/wp-json/wp-admin/v1/network/sites', '?context=network' ], [ 'DELETE', '/wp-json/WP-Admin/V1/Network/Sites' ],
+		[ 'POST', '/sites/3/wp-json/wp-admin/v1/network/sites/2/status', '?context=network' ],
+		[ 'POST', '/index.php', '?rest_route=%2Fwp-admin%2Fv1%2Fnetwork%2Fsites%2F2%2Fstatus' ], [ 'GET', '/wp-json/wp-admin/v1/network/sites/2', '?_method=POST' ],
+		[ 'GET', '/wp-json/wp-admin/v1/network/sites/2/options', '', { 'x-http-method-override': 'POST' } ],
+		// Classic network/edit.php, whatever the method (it dispatches network_admin_edit_{$action}).
+		[ 'GET', '/wp-admin/network/edit.php', '?action=siteoptions' ], [ 'POST', '/wp-admin/network/edit.php' ], [ 'GET', '/wp-admin/network/edit.php' ],
+	] ) {
+		assert.equal( changesOwnCapabilities( method, path, search, headers ), true, `${ method } ${ path }${ search }` );
+	}
+	for ( const [ method, path, search = '' ] of [
+		[ 'GET', '/wp-json/wp-admin/v1/network/sites' ], [ 'GET', '/wp-json/', '?rest_route=/wp-admin/v1/network/sites/2/users/bulk' ],
+		[ 'POST', '/wp-json/wp-admin/v1/networkx' ], [ 'POST', '/wp-json/wp-admin/v1/sites' ], [ 'POST', '/wp-admin/sites.php' ],
+		[ 'POST', '/wp-admin/edit.php' ], [ 'POST', '/wp-admin/network/index.php' ], [ 'POST', '/wp-admin/my-sites.php' ],
+	] ) {
+		assert.equal( changesOwnCapabilities( method, path, search ), false, `${ method } ${ path }${ search }` );
+	}
+} );
+
+test( 'a scrape loopback goes to WordPress:wp_edit_theme_plugin_file()\'s GET of a screen with both scrape parameters, whatever Sec-Fetch-Dest says', () => {
 	for ( const [ method, path, search, dest ] of [
 		[ 'GET', '/wp-admin/theme-editor.php', '?wp_scrape_key=k&wp_scrape_nonce=n', undefined ],
 		[ 'GET', '/wp-admin/plugin-editor.php', '?wp_scrape_nonce=n&wp_scrape_key=k&file=a.php', 'document' ],

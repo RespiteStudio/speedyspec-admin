@@ -57,6 +57,26 @@ export function failureText( error, fallback = brokenText() ) {
 export const formErrorsOf = ( error ) => list( error?.data?.errors ).filter( ( item ) => typeof item?.message === 'string' && item.message !== '' );
 
 /**
+ * A `wp-admin/v1` route in an admin context: `context=<context>` added to its query (after any
+ * query it has), unless the context is the site's, whose route is left as it is. Pure.
+ *
+ * `api.post()` sends a JSON body, and WordPress decides the admin context of an API request from
+ * its query before plugins load (wp_admin_maybe_define_admin_context()), so the context rides in
+ * the route: a network write runs with is_network_admin() true. The routes WordPress builds
+ * itself carry it already (_wp_admin_network_route()).
+ *
+ * @param {string}                  route   The route, e.g. `wp-admin/v1/network/sites`.
+ * @param {'site'|'network'|'user'} context The admin context of the page.
+ * @return {string} The route.
+ */
+export function contextRoute( route, context ) {
+	if ( context !== 'network' && context !== 'user' ) {
+		return route;
+	}
+	return route + ( route.includes( '?' ) ? '&' : '?' ) + 'context=' + context;
+}
+
+/**
  * Opens where an answer leads (`{ redirect, location }`): through the router, then the page is
  * read again when the target is the address shown (the router keeps an address it already
  * shows); without a router, as a full-page load.

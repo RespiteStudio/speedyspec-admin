@@ -112,6 +112,8 @@ export const CORE_PAGE_PATHS = [
 	// Edit Site's Users (network/site-users.php).
 	'site/components/core/site-users.js',
 	'site/components/core/site-users/',
+	// A site admin's Delete Site (ms-delete-site.php).
+	'site/components/core/site-delete.js',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

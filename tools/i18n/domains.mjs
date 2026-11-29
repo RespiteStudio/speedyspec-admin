@@ -97,6 +97,9 @@ export const CORE_PAGE_PATHS = [
 	// The Theme and Plugin File Editors (theme-editor.php, plugin-editor.php, wp_print_file_editor_templates(), theme-plugin-editor.js).
 	'site/components/core/file-editor.js',
 	'site/components/core/file-editor/',
+	// Menus (nav-menus.php, Walker_Nav_Menu_Edit, nav-menu.js).
+	'site/components/core/nav-menus.js',
+	'site/components/core/nav-menus/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

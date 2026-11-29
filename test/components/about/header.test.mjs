@@ -28,6 +28,14 @@ test.each( IDS )( 'the h1 of %s is the data\'s heading title, and the only h1, w
 	expect( wrapper.find( '.about__header > .about__header-title > h1' ).exists() ).toBe( true );
 } );
 
+test.each( [
+	[ 'no title', { inPage: true } ],
+	[ 'an empty title', { title: '', inPage: true } ],
+] )( 'with %s the h1 is the page\'s title, as the page host\'s heading falls back', ( name, heading ) => {
+	const wrapper = mountPart( Header, { props: { data: aboutData( 'credits', 'site', { heading } ), page: { path: 'credits.php', title: 'Credits' } } } );
+	expect( wrapper.find( 'h1' ).text() ).toBe( 'Credits' );
+} );
+
 test( 'a heading with markup is text', () => {
 	const wrapper = mountHeader( aboutData( 'about', 'site', { heading: { title: HOSTILE, inPage: true } } ) );
 	expect( wrapper.find( 'h1' ).text() ).toBe( HOSTILE );

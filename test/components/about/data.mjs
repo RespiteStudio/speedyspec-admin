@@ -12,7 +12,7 @@ export { settle };
 export const HOSTILE = 'O\'Brien & <img src=x onerror="window.__ran=1">';
 
 export const HEADINGS = {
-	about: 'Welcome to WordPress 6.5',
+	about: 'WordPress 6.5',
 	credits: 'Contributors',
 	freedoms: 'The Four Freedoms',
 	privacy: 'Privacy',

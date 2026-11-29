@@ -9,7 +9,9 @@
  *   `network` or `user`; `title`: the document title; `bodyClasses`: the classic body class
  *   (`about-php`, `credits-php`, …);
  * - `heading`: `{ title, inPage: true }`. The heading is the page's own `h1` (the header
- *   renders it, with `tabindex="-1"`, which the page host focuses after navigation);
+ *   renders it, with `tabindex="-1"`, which the page host focuses after navigation). Because the
+ *   host renders none, an implementation must render exactly one `h1`, with `tabindex="-1"`, and
+ *   a part in the `before-content` slot must not render an `h1`;
  * - `about` only: `release` and `version` (`{ display, major }`), `releaseLinks`
  *   (`{ releaseNotes, fieldGuide, releasePage }`, absolute URLs, `esc_url_raw()`'d: the site
  *   renders them through the DOM) and `returnLinks` (1 or 2 of

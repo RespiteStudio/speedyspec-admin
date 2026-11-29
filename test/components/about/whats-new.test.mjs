@@ -7,7 +7,7 @@ import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { aboutData, loadContracts, mountAbout } from './data.mjs';
 
 const bodyClass = document.body.className;
-const release = ( over = {} ) => aboutData( 'about', 'site', { release: '7.1', version: { display: '7.1', major: '7.1' }, heading: { title: 'Welcome to WordPress 7.1', inPage: true }, ...over } );
+const release = ( over = {} ) => aboutData( 'about', 'site', { release: '7.1', version: { display: '7.1', major: '7.1' }, heading: { title: 'WordPress 7.1', inPage: true }, ...over } );
 
 beforeEach( async () => {
 	window.history.pushState( {}, '', '/wp-admin/about.php' );
@@ -63,6 +63,20 @@ test( 'another release omits the features, and keeps the cards', async () => {
 	expect( wrapper.findAll( 'h4' ).map( ( h4 ) => h4.text() ) ).toEqual( [ 'WordPress 7.2 Release Notes', 'WordPress 7.2 Field Guide' ] );
 } );
 
+test( 'another release keeps the welcome and omits the 7.1 subheading', async () => {
+	const wrapper = await mountAbout( release( { release: '7.2', version: { display: '7.2', major: '7.2' } } ) );
+	const first = wrapper.findAll( '.about__section' )[ 0 ];
+	expect( first.find( 'h2' ).text() ).toBe( 'Welcome to WordPress 7.2' );
+	expect( wrapper.find( 'p.is-subheading' ).exists() ).toBe( false );
+} );
+
+test( 'another release omits the 7.1 badge, and keeps Learn more', async () => {
+	const wrapper = await mountAbout( release( { release: '7.2', version: { display: '7.2', major: '7.2' } } ) );
+	const section = wrapper.find( '.about__section.has-3-columns' );
+	expect( section.find( 'img' ).exists() ).toBe( false );
+	expect( section.find( 'h3' ).text() ).toBe( 'Learn more about WordPress 7.2' );
+} );
+
 test( 'And much more: the paragraph and the button to the release page', async () => {
 	const wrapper = await mountAbout( release() );
 	const section = wrapper.find( '.about__section.is-feature.has-subtle-background-color' );
@@ -73,11 +87,11 @@ test( 'And much more: the paragraph and the button to the release page', async (
 	expect( button.attributes( 'href' ) ).toBe( 'https://wordpress.org/news/2024/03/regina/' );
 } );
 
-test( 'the badge image has the heading as its alt', async () => {
+test( 'release 7.1: the badge image has the heading as its alt', async () => {
 	const wrapper = await mountAbout( release() );
 	const badge = wrapper.find( '.about__section.has-3-columns img' );
 	expect( badge.attributes( 'src' ) ).toBe( '/wp-admin/images/about-release-badge.svg?ver=7.1' );
-	expect( badge.attributes( 'alt' ) ).toBe( 'Welcome to WordPress 7.1' );
+	expect( badge.attributes( 'alt' ) ).toBe( 'WordPress 7.1' );
 } );
 
 test( 'Learn more: the heading and the two Learn WordPress links', async () => {

@@ -16,8 +16,9 @@ const LINK = { a: ( [ href ] ) => ( { href } ) };
 /**
  * The What's New tab (wp-admin/about.php): the welcome, the release's features (only for the
  * release the page describes), the release page, the badge and Learn more, the release notes
- * and field guide cards, and the links back. The icons are the SVGs of about.php, verbatim in the
- * template.
+ * and field guide cards, and the links back. What belongs to that release alone (the subheading,
+ * the features and the badge, whose art draws its number) shows only for it. The icons are the
+ * SVGs of about.php, verbatim in the template.
  */
 export default {
 	name: 'AboutWhatsNew',
@@ -94,7 +95,7 @@ export default {
 		<div class="about__section">
 			<div class="column is-left-padding-zero is-right-padding-zero">
 				<h2>{{ welcome() }}</h2>
-				<p class="is-subheading">{{ subheading() }}</p>
+				<p v-if="showFeatures" class="is-subheading">{{ subheading() }}</p>
 			</div>
 		</div>
 
@@ -154,7 +155,7 @@ export default {
 
 		<div class="about__section has-3-columns">
 			<div class="column about__image is-vertically-aligned-top is-left-padding-zero">
-				<img :src="badge()" :alt="badgeAlt" height="280" width="280" />
+				<img v-if="showFeatures" :src="badge()" :alt="badgeAlt" height="280" width="280" />
 			</div>
 			<div class="column is-vertically-aligned-center is-right-padding-zero" style="grid-column-end:span 2">
 				<h3>{{ learnMore() }}</h3>

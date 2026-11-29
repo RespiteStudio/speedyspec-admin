@@ -37,7 +37,7 @@ export default {
 	template: `
 		<div class="about__container">
 			<SlotOutlet name="before-content" :context="slotContext" />
-			<AboutHeader :data="data" />
+			<AboutHeader :data="data" :page="page" />
 			<component :is="part" v-if="part" :data="data" />
 			<SlotOutlet name="after-content" :context="slotContext" />
 		</div>

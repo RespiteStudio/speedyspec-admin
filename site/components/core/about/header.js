@@ -12,21 +12,27 @@ export default {
 	name: 'AboutHeader',
 	props: {
 		data: { type: Object, required: true },
+		page: { type: Object, default: () => ( {} ) },
 	},
 	setup( props ) {
 		const text = computed( () => headerText( props.data.tab ) );
+		// The data's heading, else the page's title (as the page host's own heading falls back).
+		const title = computed( () => {
+			const given = props.data.heading?.title;
+			return typeof given === 'string' && given !== '' ? given : props.page?.title ?? '';
+		} );
 		const tabs = computed( () => TABS.map( ( tab ) => ( {
 			id: tab.id,
 			label: tab.label,
 			href: adminHref( tabPath( tab.id, props.data.context ) ),
 			current: tab.id === props.data.tab,
 		} ) ) );
-		return { text, tabs, menuLabel: () => __( 'Secondary menu', 'default' ) };
+		return { text, title, tabs, menuLabel: () => __( 'Secondary menu', 'default' ) };
 	},
 	template: `
 		<div class="about__header">
 			<div class="about__header-title">
-				<h1 tabindex="-1">{{ data.heading?.title }}</h1>
+				<h1 tabindex="-1">{{ title }}</h1>
 			</div>
 			<div v-if="text !== null" class="about__header-text">{{ text }}</div>
 		</div>

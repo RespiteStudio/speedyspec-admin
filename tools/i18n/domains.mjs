@@ -97,6 +97,10 @@ export const CORE_PAGE_PATHS = [
 	// The Theme and Plugin File Editors (theme-editor.php, plugin-editor.php, wp_print_file_editor_templates(), theme-plugin-editor.js).
 	'site/components/core/file-editor.js',
 	'site/components/core/file-editor/',
+	// All Sites and its confirmations (network/sites.php, WP_MS_Sites_List_Table).
+	'site/components/core/sites.js',
+	'site/components/core/sites/',
+	'site/components/core/sites-confirm.js',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

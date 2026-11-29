@@ -10,6 +10,7 @@ import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { apiError, host, loadContracts, mountSites, settle, sitesData } from './data.mjs';
 
 const BULK = 'wp-admin/v1/network/sites/bulk?context=network';
+const bodyClass = document.body.className;
 
 beforeEach( async () => {
 	api.reset();
@@ -18,6 +19,7 @@ beforeEach( async () => {
 	jest.spyOn( console, 'warn' ).mockImplementation( () => {} );
 } );
 afterEach( () => {
+	document.body.className = bodyClass;
 	jest.restoreAllMocks();
 	resetContracts();
 	document.body.innerHTML = '';

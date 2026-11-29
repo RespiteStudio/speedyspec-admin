@@ -10,6 +10,7 @@ import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { action, actionsOf, column, host, loadContracts, mainRow, mountSites, row, settle, siteRowOf, sitesData } from './data.mjs';
 
 const stopNavigation = ( event ) => event.preventDefault();
+const bodyClass = document.body.className;
 
 beforeEach( async () => {
 	document.addEventListener( 'click', stopNavigation );
@@ -20,7 +21,10 @@ beforeEach( async () => {
 } );
 afterEach( () => {
 	document.removeEventListener( 'click', stopNavigation );
+	document.body.className = bodyClass;
 	delete window.__ran;
+	delete window.__cellRan;
+	delete window.__detachedFixtureRestrict;
 	jest.restoreAllMocks();
 	resetContracts();
 } );
@@ -96,7 +100,6 @@ test( 'main site: no checkbox, the Main state, and only Edit, Dashboard and Visi
 } );
 
 test( 'plugin cells and links: a plugin column and wpmublogsaction cell run as HTML; a plugin action and state show inert', async () => {
-	window.__cellRan = undefined;
 	const columns = [ ...sitesData().columns, column( 'detached_fixture', 'Fixture column', { core: false } ), column( 'plugins', 'Actions' ) ];
 	const site = row( 2, {
 		rowActions: [ ...actionsOf( 2 ), action( 'detached_fixture', 'Fixture', { markup: '<a href="sites.php?detached-fixture=2">Fixture </a>' } ) ],
@@ -116,7 +119,6 @@ test( 'plugin cells and links: a plugin column and wpmublogsaction cell run as H
 	expect( tr.find( 'span.post-state' ).text() ).toBe( 'Fixture <script>window.__ran=1</script> state' );
 	expect( tr.find( '.column-blogname script' ).exists() ).toBe( false );
 	expect( window.__ran ).toBeUndefined();
-	delete window.__cellRan;
 } );
 
 test( 'plugin cells and links: a plugin action\'s link is not run by the page', async () => {
@@ -130,7 +132,6 @@ test( 'plugin cells and links: a plugin action\'s link is not run by the page', 
 } );
 
 test( 'plugin cells and links: restrict_manage_sites runs above the table with the Filter button, which submits the fields of the list form (the page input too, as classic posts it) through the router', async () => {
-	window.__detachedFixtureRestrict = undefined;
 	const record = host();
 	const extraNav = {
 		restrict: { top: { html: '<select name="detached_fixture_filter"><option value="">All</option><option value="1" selected>Fixture filter</option></select><script>window.__detachedFixtureRestrict = true;</script>', error: false }, bottom: null, filter: 'Filter' },
@@ -150,7 +151,6 @@ test( 'plugin cells and links: restrict_manage_sites runs above the table with t
 	await settle();
 	expect( record.navigated ).toEqual( [ '/wp-admin/network/sites.php?detached_fixture_filter=1&paged=1&filter_action=Filter' ] );
 	expect( api.calls ).toEqual( [] );
-	delete window.__detachedFixtureRestrict;
 } );
 
 test( 'names as text: an address holding <img onerror> shows as written and runs nothing', async () => {

@@ -85,6 +85,12 @@ test( 'message: the updated= notice, success and dismissible, its markup inline'
 	expect( wrapper.find( '#message' ).exists() ).toBe( false );
 } );
 
+test( 'message: the notice class follows the type WordPress gives', async () => {
+	const wrapper = await mountSites( sitesData( { message: { type: 'error', markup: 'Sorry, you are not allowed to delete that site.' } } ) );
+	expect( wrapper.find( '#message' ).classes() ).toEqual( expect.arrayContaining( [ 'notice', 'notice-error', 'is-dismissible' ] ) );
+	expect( wrapper.find( '#message' ).classes() ).not.toContain( 'notice-success' );
+} );
+
 test( 'views: each view links to its list with its count; the current one is marked', async () => {
 	const wrapper = await mountSites( sitesData( { views: views( 'archived' ), query: { status: 'archived' } } ) );
 	const links = wrapper.findAll( 'ul.subsubsub li a' );

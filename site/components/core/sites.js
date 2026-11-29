@@ -148,6 +148,8 @@ export default {
 		return {
 			pageFailed, refusal, query, headings, items, selected, bulkValue, columns, message, dismissed, searchEl, formEl,
 			applyBulk, onSearch, onFilter,
+			// The notice type WordPress gives (`success` for every core message), one class token.
+			messageType: computed( () => ( /^[a-z-]+$/.test( String( props.data?.message?.type ?? '' ) ) ? props.data.message.type : 'success' ) ),
 			// A read that failed: the generic text of the classic screens' Ajax (no skeleton string).
 			failedText: computed( () => brokenText() ),
 			onNavigate: ( path ) => navigate( path ),
@@ -171,7 +173,7 @@ export default {
 
 			<Contracted id="core/list-table-views" :views="data.views ?? []" :views-html="data.viewsHtml ?? null" :heading="headings.views ?? null" />
 
-			<div v-if="message ? ! dismissed : false" id="message" class="notice notice-success is-dismissible"><p><InlineMarkup :html="message.markup" /></p><button type="button" class="notice-dismiss" @click="dismissed = true"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button></div>
+			<div v-if="message ? ! dismissed : false" :class="[ 'notice', 'notice-' + messageType, 'is-dismissible' ]" id="message"><p><InlineMarkup :html="message.markup" /></p><button type="button" class="notice-dismiss" @click="dismissed = true"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button></div>
 
 			<form ref="searchEl" method="get" id="ms-search" class="wp-clearfix" @submit.prevent>
 				<Contracted v-if="data.search" id="core/list-table-search" :search="data.search" @search="onSearch" />

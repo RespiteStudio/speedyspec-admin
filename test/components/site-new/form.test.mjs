@@ -184,11 +184,11 @@ test( 'errors keep values: the reserved names keep their code markup; an error w
 	expect( document.activeElement?.id ).toBe( 'site-address' );
 
 	api.respondWith( async () => {
-		throw formError( 'site_empty', 'Cannot create an empty site.', null );
+		throw formError( 'site_user_failed', 'There was an error creating the user.', null );
 	} );
 	await wrapper.find( 'form' ).trigger( 'submit' );
 	await settle();
-	expect( wrapper.find( '.notice-error' ).text() ).toBe( 'Cannot create an empty site.' );
+	expect( wrapper.find( '.notice-error' ).text() ).toBe( 'There was an error creating the user.' );
 	expect( wrapper.findAll( 'tr.form-invalid' ) ).toHaveLength( 0 );
 	expect( document.activeElement ).toBe( wrapper.find( '.notice-error' ).element );
 } );
@@ -255,6 +255,8 @@ test( 'plugin fields: what network_site_new_form prints runs its script, with th
 	expect( [ after( table, fixture ), after( fixture, note ), after( note, form.find( 'p.submit' ).element ) ] ).toEqual( [ true, true, true ] );
 } );
 
+// The router refuses a user without create_sites first (the registration's capability, with the
+// menu's text), so no browser reaches this data; it is the facade's own refusal, for direct callers.
 test( 'the refusal: the classic screen\'s text instead of the form', async () => {
 	const wrapper = await mountSiteNew( { refusal: { status: 403, heading: null, message: 'Sorry, you are not allowed to add sites to this network.' }, title: 'Add Site' } );
 	expect( wrapper.find( '.wp-admin-site-new-error p' ).text() ).toBe( 'Sorry, you are not allowed to add sites to this network.' );

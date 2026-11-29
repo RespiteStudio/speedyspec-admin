@@ -238,3 +238,86 @@ test( 'unsavable: Enter in an old-style widget\'s form posts nothing', async () 
 	await settle();
 	expect( api.calls ).toEqual( [] );
 } );
+
+test( 'save: the answer\'s form fills the same .widget-content (core widget scripts keep it), also when it is the same form; widget-updated each time', async () => {
+	const seen = recordJQuery();
+	const fresh = '<p class="fresh"><input id="widget-search-2-title" name="widget-search[2][title]" value="Find"></p>';
+	api.respondWith( async () => ( { widget: { ...sidebarWidget( 'search', 2 ), title: 'Find', formHtml: fresh } } ) );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'search-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const content = widget.find( '.widget-content' ).element;
+	// A script of the form held on to the content and added to it, as the Text widget's control does.
+	const kept = document.createElement( 'span' );
+	kept.className = 'held-by-a-script';
+	content.before( kept );
+	const save = async ( value ) => {
+		const input = widget.find( 'input[name="widget-search[2][title]"]' );
+		input.element.value = value;
+		await input.trigger( 'input' );
+		await widget.find( '.widget-control-save' ).trigger( 'click' );
+		await settle();
+	};
+	await save( 'Find' );
+	await save( 'Find' );
+	expect( [
+		widget.find( '.widget-content' ).element === content,
+		content.isConnected,
+		content.querySelector( 'p.fresh input' )?.value,
+		widget.find( '.held-by-a-script' ).exists(),
+		seen.filter( ( [ type ] ) => type === 'widget-updated' ).length,
+		api.calls.length,
+	] ).toEqual( [ true, true, 'Find', true, 2, 2 ] );
+} );
+
+test( 'core widget scripts: the first opening of a widget starts their controls, as their document-ready code does for the widgets already shown; a control left from the widget\'s element before a move goes first', async () => {
+	const started = [];
+	const jQuery = ( target ) => ( { target, trigger: () => {}, triggerHandler: () => {} } );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	const detached = document.createElement( 'div' );
+	const scripts = {
+		textWidgets: { widgetControls: { 'text-2': { syncContainer: [ detached ] } }, handleWidgetAdded: ( event, widget ) => started.push( [ 'text', event.type, widget.target.getAttribute( 'data-widget-id' ), 'text-2' in scripts.textWidgets.widgetControls ] ) },
+		customHtmlWidgets: { widgetControls: {}, handleWidgetAdded: ( event, widget ) => started.push( [ 'html', event.type, widget.target.getAttribute( 'data-widget-id' ) ] ) },
+	};
+	window.wp = scripts;
+	try {
+		const wrapper = await mountWidgets();
+		const widget = widgetOf( wrapper, 'text-2' );
+		await widget.find( '.widget-top' ).trigger( 'click' );
+		await widget.find( '.widget-top' ).trigger( 'click' );
+		await widget.find( '.widget-top' ).trigger( 'click' );
+		await availableOf( wrapper, 'search' ).find( '.widget-top' ).trigger( 'click' );
+		expect( started ).toEqual( [ [ 'text', 'widget-added', 'text-2', false ], [ 'html', 'widget-added', 'text-2' ] ] );
+	} finally {
+		delete window.wp;
+	}
+} );
+
+test( 'core widget scripts: a widget opened before the screen\'s scripts are in starts their controls once they are', async () => {
+	const { SCREEN_ASSETS } = await import( '../../../site/kit/LegacyHtml.js' );
+	let ready = null;
+	const assets = new Promise( ( resolve ) => {
+		ready = resolve;
+	} );
+	const started = [];
+	const jQuery = ( target ) => ( { target, trigger: () => {}, triggerHandler: () => {} } );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	try {
+		const wrapper = await mountWidgets( undefined, undefined, { [ SCREEN_ASSETS ]: { ready: () => assets } } );
+		await widgetOf( wrapper, 'text-2' ).find( '.widget-top' ).trigger( 'click' );
+		await settle();
+		const before = [ ...started ];
+		window.wp = { textWidgets: { widgetControls: {}, handleWidgetAdded: ( event, widget ) => started.push( widget.target.getAttribute( 'data-widget-id' ) ) } };
+		ready();
+		await settle();
+		expect( [ before, started ] ).toEqual( [ [], [ 'text-2' ] ] );
+	} finally {
+		delete window.wp;
+	}
+} );

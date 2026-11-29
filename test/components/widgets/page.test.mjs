@@ -246,3 +246,9 @@ test( 'page from data: data that could not be prepared', async () => {
 	const wrapper = await mountWidgets( { failed: true } );
 	expect( wrapper.find( '.wp-admin-widgets-failed' ).text() ).toBe( 'The widgets could not be loaded.' );
 } );
+
+test( 'page from data: the page runs with JavaScript (`js` above its markup), so the no-JS links hide as on the classic screen', async () => {
+	const wrapper = await mountWidgets();
+	const root = wrapper.find( '.wp-admin-widgets' );
+	expect( [ root.classes( 'js' ), root.find( '.js a.widget-control-edit.hide-if-js, a.widget-control-edit.hide-if-js' ).element.closest( '.js' ) === root.element ] ).toEqual( [ true, true ] );
+} );

@@ -1,6 +1,6 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
-import LegacyHtml, { FILLED_EVENT } from '../../../kit/LegacyHtml.js';
+import LegacyHtml, { FILLED_EVENT, SCREEN_ASSETS } from '../../../kit/LegacyHtml.js';
 import { adminHref } from '../dashboard-parts/links.js';
 import PluginNote from '../list-table-parts/plugin-note.js';
 import { __ } from '../../../runtime/text.js';
@@ -25,6 +25,8 @@ import { __ } from '../../../runtime/text.js';
  * - After each fill of the content (its scripts have run), `widget-added` or `widget-updated` is
  *   triggered through jQuery with the widget, when the page asked for it (`entry.announce`).
  *   A widget whose form holds `p.widget-error` opens with its first fill.
+ * - The first opening starts the core widget scripts' controls (startCoreWidgetControls()), once
+ *   the screen's scripts have loaded.
  *
  * The page opens a widget by counting up `entry.openRequest`.
  *
@@ -43,6 +45,40 @@ export function triggerWidgetEvent( type, element ) {
 }
 
 const WIDE = 250;
+
+// The core widget scripts whose controls start when a widget is first opened (text.js,
+// custom-html.js, media.js: `wp.textWidgets`, `wp.customHtmlWidgets`, `wp.mediaWidgets`).
+const CORE_WIDGET_SCRIPTS = [ 'textWidgets', 'customHtmlWidgets', 'mediaWidgets' ];
+
+/**
+ * Starts the core widget scripts' controls for a widget of a sidebar, as their document-ready
+ * code does on the first click of each widget already shown (`click.toggle-widget-expanded`):
+ * that code runs once, when the screen's scripts load, and finds only the widgets rendered by
+ * then, so the page asks again on each widget's first opening. Each script skips a widget whose
+ * control it already has; a control whose content left the document belongs to the widget's
+ * element before a move to another sidebar, and goes first, so that the new element gets its own.
+ */
+export function startCoreWidgetControls( element ) {
+	const jQuery = globalThis.jQuery;
+	const wp = globalThis.wp;
+	if ( typeof jQuery !== 'function' || typeof jQuery.Event !== 'function' || ! wp || ! element ) {
+		return;
+	}
+	const id = element.querySelector?.( ':scope > .widget-inside > form > .widget-id' )?.value ?? '';
+	for ( const name of CORE_WIDGET_SCRIPTS ) {
+		const script = wp[ name ];
+		if ( typeof script?.handleWidgetAdded !== 'function' ) {
+			continue;
+		}
+		const controls = script.widgetControls;
+		const held = id && controls && typeof controls === 'object' ? controls[ id ] : null;
+		const content = held?.syncContainer?.[ 0 ] ?? null;
+		if ( held && content && ! content.isConnected ) {
+			delete controls[ id ];
+		}
+		script.handleWidgetAdded( new jQuery.Event( 'widget-added' ), jQuery( element ) );
+	}
+}
 
 export default {
 	name: 'WidgetsWidget',
@@ -64,6 +100,9 @@ export default {
 		const toggleButton = ref( null );
 		const margin = ref( null );
 		let filled = 0;
+		let started = false; // The core widget scripts were asked to start this element's controls.
+		// The screen's scripts (the core widget scripts among them), loaded by the page host.
+		const screenAssets = inject( SCREEN_ASSETS, null );
 
 		const title = computed( () => String( props.entry.name ?? '' ) );
 		const badge = computed( () => ( typeof props.entry.title === 'string' && props.entry.title !== '' ? ': ' + props.entry.title : '' ) );
@@ -78,6 +117,14 @@ export default {
 		const multiNumber = computed( () => ( props.template && props.entry.multi ? String( props.entry.number ?? '' ) : String( props.entry.multiNumber ?? '' ) ) );
 		const addNew = computed( () => ( props.template ? ( props.entry.multi ? 'multi' : 'single' ) : String( props.entry.addNew ?? '' ) ) );
 		const size = ( value ) => ( Number.isInteger( value ) ? String( value ) : '' );
+		/*
+		 * The form, filled into the same `.widget-content` each time, as widgets.js replaces its
+		 * content (`.html( r )`): the core widget scripts keep that element (the Text, Custom HTML
+		 * and media controls sync their fields into it). A save's answer counts up `entry.fills`;
+		 * a comment that names the fill makes the same form fill again, so that its scripts run
+		 * and `widget-updated` follows each save, as classic.
+		 */
+		const contentHtml = computed( () => String( props.entry.formHtml ?? '' ) + ( props.entry.fills > 0 ? '<!--wp-admin-widget-fill-' + props.entry.fills + '-->' : '' ) );
 
 		const editHref = computed( () => {
 			const query = new URLSearchParams( { editwidget: idFormat.value } );
@@ -117,6 +164,11 @@ export default {
 				return;
 			}
 			entry.initialized = true;
+			if ( ! started ) {
+				started = true;
+				// Once the screen's scripts are in: a widget may be opened before they load.
+				Promise.resolve( screenAssets?.ready?.() ).catch( () => {} ).then( () => startCoreWidgetControls( root.value ) );
+			}
 			if ( entry.open ) {
 				entry.open = false;
 				margin.value = null;
@@ -183,7 +235,7 @@ export default {
 		} );
 
 		return {
-			root, form, toggleButton, title, badge, saved, saveText, say, idFormat, widgetNumber, multiNumber, addNew, size, editHref, style,
+			root, form, toggleButton, contentHtml, title, badge, saved, saveText, say, idFormat, widgetNumber, multiNumber, addNew, size, editHref, style,
 			toggle, close, edited, save: () => emit( 'save', form.value ),
 		};
 	},
@@ -207,7 +259,7 @@ export default {
 
 			<div class="widget-inside" :style="{ display: entry.open && ! template ? 'block' : 'none' }" @input="edited" @change="edited">
 				<form ref="form" method="post" @submit.prevent="save">
-					<LegacyHtml v-if="typeof entry.formHtml === 'string'" :key="entry.fills ?? 0" class="widget-content" :html="entry.formHtml" />
+					<LegacyHtml v-if="typeof entry.formHtml === 'string'" class="widget-content" :html="contentHtml" />
 					<div v-else class="widget-content"><p>{{ labels.noOptions }}</p></div>
 					<PluginNote v-if="entry.savable === false && typeof entry.formHtml === 'string' && ! entry.noForm" />
 					<input type="hidden" name="widget-id" class="widget-id" :value="idFormat" />

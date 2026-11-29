@@ -65,6 +65,8 @@ export function widgetEntry( raw, extra = {} ) {
  * - While a widget has unsaved changes (widgets/dirty.js), leaving asks classic's question.
  *
  * The sidebars open and close in the page only. Failures are said in a page notice.
+ * The page's root carries `js`, as admin-header.php turns the body's `no-js` into `js`: the
+ * classic no-JS links (`hide-if-js`) hide and the toggles (`hide-if-no-js`) show.
  */
 export default {
 	name: 'Widgets',
@@ -533,7 +535,7 @@ export default {
 			<h2 v-if="dieError.heading">{{ dieError.heading }}</h2>
 			<p><InlineMarkup :html="String( dieError.message ?? '' )" /></p>
 		</div>
-		<div v-else ref="root" class="wp-admin-widgets">
+		<div v-else ref="root" class="wp-admin-widgets js">
 			<template v-if="data.liveLink">{{ ' ' }}<a class="page-title-action hide-if-no-customize" :href="href( data.liveLink.href )">{{ data.liveLink.label }}</a></template>
 			<div v-if="data.accessLink?.on" class="widget-access-link">
 				<a id="access-on" :href="href( data.accessLink.on.href )">{{ data.accessLink.on.label }}</a>

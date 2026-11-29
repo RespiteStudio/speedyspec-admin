@@ -78,7 +78,7 @@ msgstr ""
 msgid "Dismiss this notice."
 msgstr ""
 
-#: site/runtime/PageHost.js:271
+#: site/runtime/PageHost.js:281
 #: site/runtime/Shell.js:26
 msgid "Error"
 msgstr ""
@@ -279,7 +279,7 @@ msgstr ""
 msgid "This screen does not save the fields plugins add to this form."
 msgstr ""
 
-#: site/runtime/PageHost.js:224
+#: site/runtime/PageHost.js:225
 msgid "This screen is not available yet."
 msgstr ""
 

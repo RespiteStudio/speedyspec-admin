@@ -91,7 +91,8 @@ const LEGACY = 'core/legacy';
  * The top-level heading is the page's title, or the classic screen's own heading when the page's
  * data gives one as text (`heading.title`, core/frame 1.3.0). A page whose data says
  * `heading.inPage` renders its own `h1` (core/frame 1.4.0): the host renders none, and focuses the
- * page's first `h1` after a navigation.
+ * page's first `h1` after a navigation; when the page's implementation cannot be shown, the host
+ * renders its own `h1` after all (and focuses it after a navigation), so that the page keeps a heading.
  *
  * The document title is the page's title, or the one its answers gave the frame
  * (`frameTitle`, from frameChannel.setTitle()) until the path changes.
@@ -232,6 +233,10 @@ export default {
 
 		// 1.4.0: the page renders its own `h1` (known with the page entry, so none flashes).
 		const headingInPage = computed( () => props.page.data?.heading?.inPage === true );
+		// The page's implementation could not be shown (its `failed`): the host's h1 stands in for
+		// the page's own, so that the failed page still has its heading.
+		const failed = ref( false );
+		const hostHeading = computed( () => ! headingInPage.value || failed.value );
 		// The page's own h1 (heading.inPage) is focused when it shows, after a navigation.
 		let focusPending = false;
 		const focusOwnHeading = () => {
@@ -243,7 +248,14 @@ export default {
 		};
 		watch( visit, async () => {
 			refused.value = false;
+			failed.value = false;
 			clearPageState();
+			// A page with its own h1 (heading.inPage) shows it once its implementation is resolved.
+			// Decided for every visit before anything else, so that a page left before its h1
+			// showed leaves no flag behind (a hosted classic screen's `resolved` must never move
+			// focus out of its frame), and before the wait, so that an implementation resolved
+			// within it still has its h1 focused.
+			focusPending = ! isLegacy.value && headingInPage.value;
 			const adopted = pageFocus.adopted;
 			pageFocus.adopted = false;
 			if ( isLegacy.value ) {
@@ -253,9 +265,7 @@ export default {
 			reported.value = null;
 			pageFocus.legacy = false;
 			await nextTick();
-			// A page with its own h1 (heading.inPage) shows it once its implementation is resolved.
-			focusPending = ! heading.value && headingInPage.value;
-			if ( heading.value ) {
+			if ( ! headingInPage.value && heading.value ) {
 				heading.value.focus();
 				return;
 			}
@@ -275,6 +285,7 @@ export default {
 		}, { flush: 'post' } );
 
 		const onForbidden = () => {
+			focusPending = false;
 			refused.value = true;
 		};
 
@@ -286,8 +297,19 @@ export default {
 			return syncStyles();
 		};
 		const onFailed = () => {
+			focusPending = false;
 			styleHandles = [];
 			syncStyles();
+		};
+		// The page's implementation failed: the host's h1 shows in place of the page's own, and takes
+		// the focus the page's own would have had after the navigation.
+		const onPageFailed = () => {
+			const pending = focusPending;
+			failed.value = true;
+			onFailed();
+			if ( pending ) {
+				nextTick( () => heading.value?.focus() );
+			}
 		};
 		watch( localeVersion, syncStyles );
 		watch( forbidden, ( value ) => value && onFailed() );
@@ -298,6 +320,7 @@ export default {
 		const pageHelp = inject( 'pageHelp', null );
 		watch( visit, () => pageHelp?.set( null ) );
 		const onResolved = ( result ) => {
+			failed.value = false;
 			pageHelp?.set( isLegacy.value ? null : result?.help ?? null );
 			if ( focusPending ) {
 				nextTick( focusOwnHeading );
@@ -316,12 +339,12 @@ export default {
 			return typeof title === 'string' && title !== '' ? title : props.page.title;
 		} );
 
-		return { visit, root, headingInPage, headingText, reloading, heading, isLegacy, unresolvedMessage, onNavigated, forbidden, onForbidden, onResolved, errorRouter, forbiddenMarkup, InlineMarkup, prepare, onFailed };
+		return { visit, root, hostHeading, headingText, reloading, heading, isLegacy, unresolvedMessage, onNavigated, forbidden, onForbidden, onResolved, errorRouter, forbiddenMarkup, InlineMarkup, prepare, onPageFailed };
 	},
 	template: `
 		<ErrorScreen v-if="forbidden" id="wp-admin-page" kind="forbidden" :router="errorRouter" :markup="forbiddenMarkup" :markup-component="InlineMarkup" :data-path="page.path" />
 		<main v-else ref="root" id="wp-admin-page" :class="[ 'wrap', 'wp-admin-page', { 'wp-admin-page--legacy': isLegacy } ]" :data-path="page.path" :data-component="page.component" :aria-busy="busy ? 'true' : null">
-			<h1 v-if="! headingInPage" ref="heading" class="wp-heading-inline" tabindex="-1">{{ headingText }}</h1>
+			<h1 v-if="hostHeading" ref="heading" class="wp-heading-inline" tabindex="-1">{{ headingText }}</h1>
 			<Contracted
 				v-if="! reloading"
 				:key="isLegacy ? 'core/legacy' : visit"
@@ -332,7 +355,7 @@ export default {
 				:unresolved-message="unresolvedMessage"
 				:prepare="prepare"
 				@navigated="onNavigated"
-				@failed="onFailed"
+				@failed="onPageFailed"
 				@forbidden="onForbidden"
 				@resolved="onResolved"
 			/>

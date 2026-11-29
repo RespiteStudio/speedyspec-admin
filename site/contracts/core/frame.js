@@ -37,7 +37,7 @@ export default {
 	version: '1.4.0',
 	props: {
 		manifest: { type: 'Object', required: true },
-		// The page host renders the page title (or its data's `heading.title`) as the top-level heading: page implementations must not render their own, unless the data says `heading.inPage`.
+		// The page host renders the page title (or its data's `heading.title`) as the top-level heading: page implementations must not render their own, unless the data says `heading.inPage` (then the page renders it, and the host renders its own only when the page cannot be shown).
 		page: { type: 'Object', required: true },
 		current: { type: 'String', required: true },
 		base: { type: 'String', required: true },

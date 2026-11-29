@@ -388,6 +388,98 @@ test( 'PageHost focuses the page\'s own h1 after a navigation when heading.inPag
 	assert.ok( render.focused === heading, 'the page\'s own h1 has focus' );
 } );
 
+// A page with its own h1 whose navigation is left (or fails) before the h1 shows leaves no pending focus behind.
+const OwnHeading = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'div', [ h( 'h1', { tabindex: '-1' }, 'Own ' + this.page.path ) ] ); } } );
+const ownContract = { contract: { id: 'acme/own', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+const inPage = ( path, component, extra = {} ) => pageFor( path, component, { data: { heading: { inPage: true } }, ...extra } );
+// The fake DOM has no querySelector (enabling it for the file would make code that feature-detects a real DOM take it for one).
+const withQueries = ( view ) => {
+	const main = find( view.container, byTag( 'main' ) );
+	main.querySelector = ( selector ) => find( main, byTag( selector ) );
+};
+function legacyStub() {
+	globalThis.__modules[ '/contracts/core/legacy.js' ] = { default: { id: 'core/legacy', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	globalThis.__modules[ '/components/core/legacy.js' ] = { default: defineComponent( { render: () => h( 'div', { class: 'legacy-stub' } ) } ) };
+}
+const pendingModule = () => {
+	const specifier = 'pending' + seq++;
+	globalThis.__modules[ '/m/' + specifier + '.js' ] = new Promise( () => {} );
+	loader.applyImportMap( { [ specifier ]: '/m/' + specifier + '.js' } );
+	return specifier;
+};
+
+test( 'PageHost leaves focus in a classic screen reached from a page with its own h1 that never showed', async () => {
+	legacyStub();
+	const current = Vue.shallowRef( inPage( 'a.php', 'acme/own', { module: module( OwnHeading, ownContract ) } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ) );
+	await flush();
+	withQueries( view );
+	current.value = inPage( 'b.php', 'acme/own', { module: pendingModule() } );
+	await flush();
+	current.value = pageFor( 'tools.php', 'core/legacy' );
+	await flush();
+	assert.ok( find( view.container, byClass( 'legacy-stub' ) ), 'the classic screen is shown' );
+	// The classic screen's contract is resolved again (contracts.onChange), as a configuration change does.
+	contracts.configure( { replacements: {}, slots: { 'core/legacy': {} } } );
+	await flush();
+	assert.ok( render.focused === null, 'focus has not moved' );
+} );
+
+test( 'PageHost renders its h1 for a page with its own h1 whose implementation cannot be shown', async ( t ) => {
+	quiet( t );
+	globalThis.__modules[ '/contracts/core/own-broken.js' ] = new SyntaxError( 'Unexpected token' );
+	globalThis.__modules[ '/components/core/own-broken.js' ] = { default: OwnHeading };
+	const view = mount( () => h( PageHost, { page: inPage( 'own-broken.php', 'core/own-broken' ) } ), { provide: { notices: { add() {} } } } );
+	await flush();
+	const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( headings.length, 1 );
+	assert.ok( hasClass( headings[ 0 ], 'wp-heading-inline' ) );
+	assert.equal( textOf( headings[ 0 ] ), 'Title of own-broken.php' );
+	assert.ok( find( view.container, byClass( 'contracted-failure' ) ), 'with the failure message' );
+} );
+
+test( 'PageHost focuses its h1 after a navigation to a page with its own h1 that fails, and nothing once it shows later', async ( t ) => {
+	quiet( t );
+	globalThis.__modules[ '/contracts/core/own-later.js' ] = new SyntaxError( 'Unexpected token' );
+	globalThis.__modules[ '/components/core/own-later.js' ] = { default: OwnHeading };
+	const current = Vue.shallowRef( inPage( 'a.php', 'acme/own', { module: module( OwnHeading, ownContract ) } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ), { provide: { notices: { add() {} } } } );
+	await flush();
+	withQueries( view );
+	current.value = inPage( 'own-later.php', 'core/own-later' );
+	await flush();
+	const host = find( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.ok( hasClass( host, 'wp-heading-inline' ) );
+	assert.ok( render.focused === host, 'the host\'s h1 has focus' );
+	// The contract loads after all (resolved again on a configuration change): its h1 shows, focus stays.
+	globalThis.__modules[ '/contracts/core/own-later.js' ] = { default: { id: 'core/own-later', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	contracts.configure( { replacements: {}, slots: { 'core/own-later': {} } } );
+	await flush();
+	const own = find( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( textOf( own ), 'Own own-later.php' );
+	assert.ok( render.focused !== own, 'the page\'s own h1 does not take focus' );
+} );
+
+test( 'PageHost leaves focus in a classic screen reached from a refused page with its own h1', async ( t ) => {
+	quiet( t );
+	legacyStub();
+	globalThis.__modules[ '/contracts/core/own-refused.js' ] = refusedModule();
+	globalThis.__modules[ '/components/core/own-refused.js' ] = refusedModule();
+	const current = Vue.shallowRef( inPage( 'a.php', 'acme/own', { module: module( OwnHeading, ownContract ) } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ) );
+	await flush();
+	current.value = inPage( 'own-refused.php', 'core/own-refused' );
+	await flush();
+	assert.equal( find( view.container, byTag( 'main' ) ).props[ 'data-kind' ], 'forbidden' );
+	current.value = pageFor( 'tools.php', 'core/legacy' );
+	await flush();
+	withQueries( view );
+	contracts.configure( { replacements: {}, slots: { 'core/legacy': {} } } );
+	await flush();
+	assert.ok( find( view.container, byClass( 'legacy-stub' ) ), 'the classic screen is shown' );
+	assert.ok( render.focused === null, 'focus has not moved' );
+} );
+
 const keepsHostHeading = ( name, data, text ) => test( 'PageHost keeps its h1 without heading.inPage: ' + name, async () => {
 	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'p', 'page' ); } } );
 	const contract = { contract: { id: 'acme/page', version: '1.0.0', props: {}, slots: {}, emits: [] } };

@@ -186,6 +186,10 @@ msgstr ""
 msgid "The Authorize Application request could not be loaded."
 msgstr ""
 
+#: site/components/core/export.js:109
+msgid "The Export page could not be loaded."
+msgstr ""
+
 #: site/components/core/tools.js:28
 msgid "The Tools page could not be loaded."
 msgstr ""

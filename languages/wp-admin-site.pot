@@ -190,6 +190,10 @@ msgstr ""
 msgid "The Press This page could not be loaded."
 msgstr ""
 
+#: site/components/core/media-new.js:296
+msgid "The Upload New Media page could not be loaded."
+msgstr ""
+
 #: site/components/core/edit-comments.js:546
 msgid "The comments could not be loaded."
 msgstr ""

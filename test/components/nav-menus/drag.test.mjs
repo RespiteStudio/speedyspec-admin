@@ -4,6 +4,7 @@
 // level, RTL from the right edge) within tree.js dropDepth()'s limits; the children travel with
 // their parent (hidden from the list, shown in the helper); a `.sortable-placeholder` with the
 // drop depth's class; the drop changes the order, the depths and the parents Save sends.
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
@@ -134,6 +135,41 @@ test( 'RTL: the depth from the right edge', async () => {
 	// one below Team (2). Measured from the left edge it would stay at the top level.
 	await drag( wrapper, 14, [ [ 105, 130 ], [ 105, 135 ] ] );
 	expect( shownItems( wrapper ).at( -1 ) ).toEqual( [ 14, 2 ] );
+} );
+
+test( 'RTL: the depth rounds as classic, -floor( ( edge - menuEdge ) / 30 ): 45 pixels in is depth 2', async () => {
+	boxes();
+	document.body.classList.add( 'rtl' );
+	const wrapper = await mountMenus();
+	// Pressed 5 pixels into Blog (400 wide): at x 260 its right edge is at 655, 45 in from 700.
+	// Measured as floor( 45 / 30 ) it would be 1; one below Team (1) allows 2.
+	await drag( wrapper, 14, [ [ 200, 130 ], [ 260, 135 ] ] );
+	expect( shownItems( wrapper ).at( -1 ) ).toEqual( [ 14, 2 ] );
+} );
+
+test( 'the handles pan nothing on touch: frame.css gives `#menu-to-edit .menu-item-handle` touch-action none', () => {
+	// jsdom's CSSStyleDeclaration knows no `touch-action`, so the rule is read from the stylesheet the frame loads.
+	const css = readFileSync( new URL( '../../../site/styles/frame.css', import.meta.url ), 'utf8' );
+	expect( /#menu-to-edit \.menu-item-handle\s*\{[^}]*touch-action:\s*none;/.test( css ) ).toBe( true );
+} );
+
+test( 'from a press on a handle until the release no text is selected', async () => {
+	boxes();
+	const wrapper = await mountMenus();
+	const select = ( target ) => {
+		const event = new Event( 'selectstart', { bubbles: true, cancelable: true } );
+		target.dispatchEvent( event );
+		return event.defaultPrevented;
+	};
+	const idle = select( handleOf( wrapper, 14 ) );
+	fire( handleOf( wrapper, 14 ), 'pointerdown', 105, 125 );
+	const pressed = select( handleOf( wrapper, 14 ) );
+	fire( document, 'pointermove', 105, 20 );
+	await settle();
+	const dragging = select( document.body );
+	fire( document, 'pointerup', 105, 20 );
+	await settle();
+	expect( [ idle, pressed, dragging, select( handleOf( wrapper, 14 ) ) ] ).toEqual( [ false, true, true, false ] );
 } );
 
 test( 'a press without a move is a click: the settings open', async () => {

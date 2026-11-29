@@ -9,7 +9,7 @@ import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { pageLinks } from '../../../site/components/core/nav-menus/meta-box.js';
-import { BOXES, LABELS, addNewData, apiError, boxItem, item, loadContracts, menusData, mountMenus, pageItem, postTypePanel, settle, shownItems, taxonomyPanel } from './data.mjs';
+import { BOXES, LABELS, addNewData, apiError, boxItem, editor, item, loadContracts, menusData, mountMenus, pageItem, postTypePanel, settle, shownItems, taxonomyPanel } from './data.mjs';
 
 const ITEMS_ROUTE = 'wp-admin/v1/nav-menus/items';
 const BOX_ROUTE = 'wp-admin/v1/nav-menus/meta-box';
@@ -304,5 +304,82 @@ describe( 'disabled', () => {
 		await record.options.at( -1 ).onChange( 'add-post_tag', true );
 		await settle();
 		expect( section( wrapper, 'add-post_tag' ).element.style.display ).toBe( '' );
+	} );
+} );
+
+describe( 'one location', () => {
+	// One registered location and no menu (nav-menu.js init(): `oneThemeLocationNoMenus`).
+	const oneLocation = ( over = {} ) => withBoxes( {
+		selection: { menuId: 0, addNew: false, oneLocationNoMenus: true, locationsTab: false, recentlyEdited: 0 },
+		menus: [],
+		manage: null,
+		menu: editor( { id: 0, name: 'Menu 1', saveLabel: 'Create Menu', items: [], zeroMenuState: true, settingsHidden: true, footer: null } ),
+		...over,
+	} );
+	const allPages = () => postTypePanel( 'page', { current: 'all', items: [ boxItem( -1, 0, { object: '', type: 'custom', title: 'Home', label: 'Home', url: 'http://localhost:8931/', addToTop: true } ), boxItem( -8, 8, { title: 'Eight', label: 'Eight' } ), boxItem( -9, 9, { title: 'Nine', label: 'Nine' } ) ], pagination: { current: 1, total: 2 } } );
+
+	test( 'on load, every page of View All\'s first page is added through the add route, first with Home; the menu is not changed', async () => {
+		api.respondWith( async ( method, route ) => {
+			if ( route === BOX_ROUTE ) {
+				return allPages();
+			}
+			return route === ITEMS_ROUTE ? { items: [ item( 71, { title: 'Home', label: 'Home', pending: true } ), pageItem( 72, 8, { title: 'Eight', label: 'Eight', pending: true } ), pageItem( 73, 9, { title: 'Nine', label: 'Nine', pending: true } ) ] } : {};
+		} );
+		const record = ( await import( './data.mjs' ) ).host();
+		const wrapper = await mountMenus( oneLocation(), record );
+		await settle();
+		expect( [
+			api.calls.map( ( call ) => [ call.method, call.route, call.route === ITEMS_ROUTE ? [ call.payload.menu, call.payload.items.map( ( entry ) => [ entry.objectId, entry.type, entry.title ] ) ] : call.payload ] ),
+			shownItems( wrapper ).map( ( [ id ] ) => id ),
+			checks( wrapper, '#pagechecklist' ).map( ( check ) => check.element.checked ),
+			record.spoken,
+			record.dirty.includes( true ),
+		] ).toEqual( [
+			[
+				[ 'GET', BOX_ROUTE, { box: 'add-post-type-page', tab: 'all', paged: 1 } ],
+				[ 'POST', ITEMS_ROUTE, [ 0, [ [ 0, 'custom', 'Home' ], [ 8, 'post_type', 'Eight' ], [ 9, 'post_type', 'Nine' ] ] ] ],
+			],
+			[ 71, 72, 73 ],
+			[ false, false, false ],
+			[ LABELS.itemAdded ],
+			false,
+		] );
+	} );
+
+	test( 'only once, and not without the one-location case', async () => {
+		api.respondWith( async ( method, route ) => ( route === BOX_ROUTE ? allPages() : { items: [] } ) );
+		const wrapper = await mountMenus( oneLocation() );
+		await settle();
+		const once = api.calls.length;
+		await wrapper.find( '#posttype-page-tabs a[data-type="tabs-panel-posttype-page-most-recent"]' ).trigger( 'click' );
+		await settle();
+		api.reset();
+		await mountMenus( withBoxes() );
+		await settle();
+		expect( [ once, api.calls ] ).toEqual( [ 2, [] ] );
+	} );
+} );
+
+describe( 'changes', () => {
+	// nav-menu.js attachTabsPanelListeners(): every click on a `.submit-add-to-menu` registers a change.
+	test( 'each Add to Menu click marks the menu changed, even when nothing is added', async () => {
+		const record = ( await import( './data.mjs' ) ).host();
+		const wrapper = await mountMenus( withBoxes(), record );
+		const before = record.dirty.includes( true );
+		await wrapper.find( '#submit-posttype-page' ).trigger( 'click' );
+		await settle();
+		expect( [ before, api.calls.length, record.dirty.at( -1 ) ] ).toEqual( [ false, 0, true ] );
+	} );
+
+	test( 'a failed add also leaves the menu changed', async () => {
+		api.respondWith( async () => {
+			throw apiError( 'Fixture failure.' );
+		} );
+		const record = ( await import( './data.mjs' ) ).host();
+		const wrapper = await mountMenus( withBoxes(), record );
+		await checks( wrapper, '#pagechecklist-most-recent' )[ 1 ].setValue( true );
+		await wrapper.find( '#submit-posttype-page' ).trigger( 'click' );
+		await settle();
+		expect( [ record.notices.map( ( notice ) => notice.message ), record.dirty.at( -1 ) ] ).toEqual( [ [ 'Fixture failure.' ], true ] );
 	} );
 } );

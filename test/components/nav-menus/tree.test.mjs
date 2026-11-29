@@ -143,6 +143,11 @@ describe( 'drop depth', () => {
 		expect( [ dropDepth( items, 0, 2, 0, LIMITS ), dropDepth( items, 0, 2, 31, LIMITS ) ] ).toEqual( [ 0, 1 ] );
 	} );
 
+	test( 'RTL rounds as classic: -floor( ( edge - menuEdge ) / 30 ), so a part step is the next level', () => {
+		const rtl = { ...LIMITS, rtl: true };
+		expect( [ dropDepth( items, 3, 2, 0, rtl ), dropDepth( items, 3, 2, 29, rtl ), dropDepth( items, 3, 2, 30, rtl ), dropDepth( items, 3, 2, 45, rtl ), dropDepth( items, 3, 2, 45, LIMITS ), dropDepth( items, 3, 2, -40, rtl ) ] ).toEqual( [ 0, 1, 1, 2, 1, 0 ] );
+	} );
+
 	test( 'dragged up over the previous item it takes the deepest place', () => {
 		expect( dropDepth( items, 3, 2, 0, { ...LIMITS, above: true } ) ).toBe( 2 );
 	} );

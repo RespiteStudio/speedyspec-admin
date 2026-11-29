@@ -31,13 +31,13 @@ const entry = ( key, url, top = false ) => `
 		<input type="hidden" name="menu-item[${ key }][menu-item-parent-id]" value="0">
 	</li>`;
 
-const FIXTURE = `<div id="detached-fixture-links" class="posttypediv"><ul class="categorychecklist form-no-clear">${ entry( -99, 'https://example.org/fixture' ) }${ entry( -98, 'https://example.org/other' ) }</ul>
+const FIXTURE = `<div id="detached-fixture-links" class="posttypediv"><div class="tabs-panel tabs-panel-active"><ul class="categorychecklist form-no-clear">${ entry( -99, 'https://example.org/fixture' ) }${ entry( -98, 'https://example.org/other' ) }</ul></div>
 	<p class="button-controls wp-clearfix"><span class="add-to-menu"><input type="submit" class="button submit-add-to-menu right" value="Add to Menu" id="submit-detached-fixture-links"><span class="spinner"></span></span></p></div>
 	<script>window.__fixtureBoxRan = ( window.__fixtureBoxRan || 0 ) + 1;</script>`;
 
 const withLegacy = ( html = FIXTURE ) => menusData( { metaBoxes: [ ...BOXES(), { id: 'detached-fixture-box', title: 'Fixture Links', kind: 'legacy', open: false, hidden: false, html } ] } );
 
-test( 'legacyBoxItems: the checked entries\' fields as the add route takes them; within the active tab when the box has tabs', () => {
+test( 'legacyBoxItems: the checked entries\' fields as the add route takes them, within the box\'s active tab', () => {
 	const box = document.createElement( 'div' );
 	box.innerHTML = FIXTURE;
 	box.querySelector( 'input[value="-98"]' ).checked = true;
@@ -87,6 +87,32 @@ test( 'nothing checked posts nothing', async () => {
 	const wrapper = await mountMenus( withLegacy() );
 	await settle();
 	wrapper.find( '#submit-detached-fixture-links' ).element.dispatchEvent( new MouseEvent( 'click', { bubbles: true, cancelable: true } ) );
+	await settle();
+	expect( api.calls ).toEqual( [] );
+} );
+
+test( 'legacyBoxItems: as addSelectedToMenu() finds them: nothing without an active tab; only `.categorychecklist li` entries; one item per `n`', () => {
+	const untabbed = document.createElement( 'div' );
+	untabbed.innerHTML = `<ul class="categorychecklist">${ entry( -1, 'https://a.example' ) }</ul>`;
+	const outside = document.createElement( 'div' );
+	outside.innerHTML = `<div class="tabs-panel tabs-panel-active"><ul class="other">${ entry( -2, 'https://b.example' ) }</ul></div>`;
+	const twice = document.createElement( 'div' );
+	twice.innerHTML = `<div class="tabs-panel tabs-panel-active"><ul class="categorychecklist">${ entry( -3, 'https://c.example' ) }${ entry( -4, 'https://d.example' ) }${ entry( -3, 'https://e.example' ) }</ul></div>`;
+	for ( const box of [ untabbed, outside, twice ] ) {
+		box.querySelectorAll( 'input.menu-item-checkbox' ).forEach( ( input ) => {
+			input.checked = true;
+		} );
+	}
+	// menuItems[ n ] = …: the later entry's data, in the first one's place.
+	expect( [ legacyBoxItems( untabbed ), legacyBoxItems( outside ), legacyBoxItems( twice ).map( ( found ) => found.url ) ] ).toEqual( [ [], [], [ 'https://e.example', 'https://d.example' ] ] );
+} );
+
+test( 'a box without an active tab adds nothing, as classic', async () => {
+	const wrapper = await mountMenus( withLegacy( FIXTURE.replace( '<div class="tabs-panel tabs-panel-active">', '<div>' ) ) );
+	await settle();
+	const box = wrapper.find( '#detached-fixture-links' ).element;
+	box.querySelector( 'input[value="-99"]' ).checked = true;
+	box.querySelector( '#submit-detached-fixture-links' ).dispatchEvent( new MouseEvent( 'click', { bubbles: true, cancelable: true } ) );
 	await settle();
 	expect( api.calls ).toEqual( [] );
 } );

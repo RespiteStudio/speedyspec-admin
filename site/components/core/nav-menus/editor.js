@@ -17,8 +17,9 @@ import NavMenusItem from './item.js';
  * save.js and bulk.js:
  *
  * - the name, auto add, the locations and the items, set from the page's `menu` (reset());
- * - `dirty` once anything in the form changes, an item is removed or added
- *   (attachUnsavedChangesListener()'s registerChange());
+ * - `dirty` once anything in the form changes or an item is removed
+ *   (attachUnsavedChangesListener()'s registerChange()), or an Add to Menu is clicked (the page's
+ *   `touch()`; an add itself is no change, as addItemToMenu());
  * - the name check: 500 ms after the name is typed, `form-invalid` when it is empty
  *   (attachMenuEditListeners()); Save with an empty name only marks it;
  * - Remove: `menu-removing-item` triggered (through jQuery, with the item, while it is still in
@@ -180,8 +181,9 @@ export function useMenuEditor( { labels, speak, limits = () => ( {} ) } ) {
 		if ( entries.length === 0 ) {
 			return;
 		}
+		// Not a change by itself: the Add to Menu click is (registerChange()); the one-location
+		// case's add on load is none.
 		items.value = top ? [ ...entries, ...items.value ] : [ ...items.value, ...entries ];
-		touch();
 		await nextTick();
 		speak( labels().itemAdded ?? '' );
 		triggerJQuery( 'menu-item-added', entries.map( ( entry ) => itemElement( entry.id ) ) );

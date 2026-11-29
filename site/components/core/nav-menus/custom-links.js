@@ -7,7 +7,8 @@ import { inject, ref } from 'vue';
  * - Add to Menu checks the trimmed URL with nav-menu.js's pattern (validLink()). When it fails,
  *   the URL is marked (`form-invalid`, `aria-invalid`, `aria-describedby`), "Please provide a valid
  *   link." shows and is spoken assertively, and nothing is added.
- * - A key in the fields clears the error; Enter adds.
+ * - A key in the fields clears the error, but not the URL row's `has-error`, which the next Add to
+ *   Menu click drops; Enter clicks Add to Menu.
  * - A valid link is added through the column's `add()` (`POST nav-menus/items` with the type, URL
  *   and Link Text, as addLinkToMenu() posts them), with the spinner; then the fields reset.
  *
@@ -33,14 +34,18 @@ export default {
 		const url = ref( '' );
 		const name = ref( '' );
 		const error = ref( false );
+		// The URL row's `has-error`: only Add to Menu drops it, as its click handler does.
+		const hasError = ref( false );
 		const invalid = ref( false );
 		const adding = ref( false );
 
 		async function submit() {
 			error.value = false;
+			hasError.value = false;
 			const value = url.value.trim();
 			if ( ! validLink( value ) ) {
 				error.value = true;
+				hasError.value = true;
 				invalid.value = true;
 				speak( props.labels.invalidUrl ?? '', 'assertive' );
 				return;
@@ -60,20 +65,23 @@ export default {
 			}
 		}
 
+		const button = ref( null );
+
 		function keypress( event ) {
 			error.value = false;
 			if ( event.keyCode === 13 || event.key === 'Enter' ) {
 				event.preventDefault();
-				submit();
+				// As `$( '#submit-customlinkdiv' ).trigger( 'click' )`: the column sees the click.
+				button.value?.click();
 			}
 		}
 
-		return { url, name, error, invalid, adding, submit, keypress };
+		return { url, name, error, hasError, invalid, adding, button, submit, keypress };
 	},
 	template: `
 		<div class="customlinkdiv" id="customlinkdiv" :class="{ 'form-invalid': error }">
 			<input type="hidden" value="custom" name="menu-item[-1][menu-item-type]" />
-			<p id="menu-item-url-wrap" :class="[ 'wp-clearfix', { 'has-error': error } ]">
+			<p id="menu-item-url-wrap" :class="[ 'wp-clearfix', { 'has-error': hasError } ]">
 				<label for="custom-menu-item-url">{{ labels.url }}</label>
 				<input id="custom-menu-item-url" name="menu-item[-1][menu-item-url]" type="text" :disabled="disabled" :class="[ 'code', 'menu-item-textbox', 'form-required', { 'form-invalid': invalid } ]" :placeholder="labels.urlPlaceholder" v-model="url" :aria-invalid="error ? 'true' : null" :aria-describedby="error ? 'custom-url-error' : null" @keypress="keypress" />
 				<span id="custom-url-error" class="error-message" :style="error ? null : 'display: none;'">{{ labels.invalidUrl }}</span>
@@ -84,7 +92,7 @@ export default {
 			</p>
 			<p class="button-controls button-controls-customlinkdiv">
 				<span class="add-to-menu">
-					<input id="submit-customlinkdiv" name="add-custom-menu-item" type="submit" :disabled="disabled" class="button submit-add-to-menu right" :value="labels.addToMenu" @click.prevent="submit" />
+					<input ref="button" id="submit-customlinkdiv" name="add-custom-menu-item" type="submit" :disabled="disabled" class="button submit-add-to-menu right" :value="labels.addToMenu" @click.prevent="submit" />
 					<span :class="[ 'spinner', { 'is-active': adding } ]"></span>
 				</span>
 			</p>

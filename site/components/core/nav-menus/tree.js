@@ -229,15 +229,19 @@ export function moveTargets( items, index ) {
  * @param {number}  options.depthStep Pixels per level (30).
  * @param {number}  options.maxDepth  The deepest level (11).
  * @param {boolean} [options.above]   Whether the item is dragged up over the previous item.
+ * @param {boolean} [options.rtl]     Whether the page is right to left: nav-menu.js negates the
+ *                                    floor of the (negative) offset, so a part step is a level.
  * @return {number} The depth.
  */
-export function dropDepth( items, from, to, offsetPx, { depthStep = 30, maxDepth = 11, above = false } = {} ) {
+export function dropDepth( items, from, to, offsetPx, { depthStep = 30, maxDepth = 11, above = false, rtl = false } = {} ) {
 	const { rest } = split( items, from );
 	const previous = rest[ to - 1 ];
 	const next = rest[ to ];
 	const lowest = next ? depthOf( next ) : 0;
 	const deepest = previous ? Math.min( depthOf( previous ) + 1, maxDepth ) : 0;
-	let depth = Math.floor( ( Number( offsetPx ) || 0 ) / ( depthStep > 0 ? depthStep : 30 ) );
+	const steps = ( Number( offsetPx ) || 0 ) / ( depthStep > 0 ? depthStep : 30 );
+	// RTL: `-1 * pxToDepth( edge - menuEdge )` on the negative offset, so a part step counts.
+	let depth = rtl ? 0 - Math.floor( -steps ) : Math.floor( steps );
 	if ( depth > deepest || above ) {
 		depth = deepest;
 	} else if ( depth < lowest ) {

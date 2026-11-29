@@ -1,4 +1,4 @@
-import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import api from '@wp-admin/api';
 import { adminHref } from '../dashboard-parts/links.js';
 import { usePageActions } from '../list-table-parts/page-chrome.js';
@@ -21,6 +21,8 @@ import { usePageActions } from '../list-table-parts/page-chrome.js';
  * - Add to Menu adds the checked items of the tab through the column's `add()`, with the spinner,
  *   first when one is Home or the front page (`add-to-top`); in the one-location case with nothing
  *   checked, every page of View All (addSelectedToMenu()). Then the checks are cleared.
+ * - In the one-location case the Pages box does that once when it is shown, as nav-menu.js init()
+ *   does: View All's first page (read from the route) is added.
  *
  * Hierarchical items nest in `ul.children` as the checklist walker prints them. Every text is
  * text. Every input is disabled when WordPress says so (`disabled`).
@@ -320,6 +322,14 @@ export default {
 				adding.value = false;
 			}
 		}
+
+		// nav-menu.js init(): with one location and no menu, `#posttype-page` adds on load what
+		// Add to Menu adds with nothing checked.
+		onMounted( () => {
+			if ( props.oneLocation && kind === 'post_type' && name === 'page' ) {
+				addChecked();
+			}
+		} );
 
 		watch( () => props.box.panel, ( next ) => {
 			if ( next && typeof next === 'object' ) {

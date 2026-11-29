@@ -6,12 +6,14 @@ import { childrenOf, dropDepth } from './tree.js';
  * `#menu-to-edit`, natively with pointer events:
  *
  * - The handle is an item's `.menu-item-handle` (not its controls); a drag starts after the
- *   pointer moves 2 pixels, and the click that ends it does nothing.
+ *   pointer moves 2 pixels, and the click that ends it does nothing. The handle pans nothing on
+ *   touch (`touch-action: none`, styles/frame.css), and from the press until the release no text is
+ *   selected.
  * - The item's children travel with it: the block is hidden from the list and shown in a helper
  *   that follows the pointer, and a `.sortable-placeholder` with the block's height and the drop
  *   depth's `menu-item-depth-<n>` class shows where it drops.
  * - The drop place is counted by the middles of the other items; the depth comes from the
- *   helper's horizontal offset from the menu's edge (its right edge in RTL) in steps of
+ *   helper's horizontal offset from the menu's edge (its right edge in RTL, rounded as classic) in steps of
  *   `depthStep` pixels (tree.js dropDepth(): between the next item's depth and one below the
  *   previous item, at most `maxDepth`, 0 first; dragged up over the previous item, the deepest).
  *
@@ -60,6 +62,7 @@ export function useItemDrag( listRef, items, { onDrop, limits = () => ( {} ), rt
 		}
 		const box = rectOf( li );
 		start = { x: event.clientX, y: event.clientY, from, offsetX: event.clientX - box.left, offsetY: event.clientY - box.top, width: box.width };
+		globalThis.document?.addEventListener( 'selectstart', noSelect );
 		globalThis.document?.addEventListener( 'pointermove', onPointerMove );
 		globalThis.document?.addEventListener( 'pointerup', onPointerUp );
 		globalThis.document?.addEventListener( 'pointercancel', onPointerCancel );
@@ -77,6 +80,7 @@ export function useItemDrag( listRef, items, { onDrop, limits = () => ( {} ), rt
 		state.height = Math.max( 0, last.bottom - first.top - 2 );
 		state.width = start.width;
 		state.active = true;
+		globalThis.getSelection?.()?.removeAllRanges?.();
 	}
 
 	/** The place and depth for the pointer: the other items' boxes, measured now. */
@@ -92,7 +96,7 @@ export function useItemDrag( listRef, items, { onDrop, limits = () => ( {} ), rt
 		const offset = rtl() ? menu.right - ( state.left + state.width ) : state.left - menu.left;
 		const previous = boxes[ to - 1 ];
 		state.to = to;
-		state.depth = dropDepth( list, state.from, to, offset, { ...limits(), above: Boolean( previous ) && state.top < previous.bottom } );
+		state.depth = dropDepth( list, state.from, to, offset, { ...limits(), above: Boolean( previous ) && state.top < previous.bottom, rtl: rtl() } );
 		state.before = rest[ to ]?.id ?? null;
 	}
 
@@ -110,7 +114,13 @@ export function useItemDrag( listRef, items, { onDrop, limits = () => ( {} ), rt
 		update( event );
 	}
 
+	/** No text is selected from the press until the release (jQuery UI's mouse cancels the press). */
+	function noSelect( event ) {
+		event.preventDefault();
+	}
+
 	function stopListening() {
+		globalThis.document?.removeEventListener( 'selectstart', noSelect );
 		globalThis.document?.removeEventListener( 'pointermove', onPointerMove );
 		globalThis.document?.removeEventListener( 'pointerup', onPointerUp );
 		globalThis.document?.removeEventListener( 'pointercancel', onPointerCancel );

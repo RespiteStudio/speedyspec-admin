@@ -81,3 +81,36 @@ test( 'a valid link is added as Custom Link through Enter; the fields reset', as
 		false,
 	] );
 } );
+
+test( 'a key leaves the URL row\'s has-error; the next click drops it (attachMenuEditListeners())', async () => {
+	const wrapper = await mount();
+	const row = () => wrapper.find( '#menu-item-url-wrap' ).classes( 'has-error' );
+	await wrapper.find( '#custom-menu-item-url' ).setValue( 'example.org' );
+	await wrapper.find( '#submit-customlinkdiv' ).trigger( 'click' );
+	await settle();
+	const invalid = row();
+	await wrapper.find( '#custom-menu-item-url' ).trigger( 'keypress', { key: 'a', keyCode: 65 } );
+	const typed = row();
+	api.respondWith( async () => ( { items: [] } ) );
+	await wrapper.find( '#custom-menu-item-url' ).setValue( 'https://example.org/next' );
+	await wrapper.find( '#submit-customlinkdiv' ).trigger( 'click' );
+	await settle();
+	expect( [ invalid, typed, row() ] ).toEqual( [ true, true, false ] );
+} );
+
+test( 'each Add to Menu click marks the menu changed, an invalid link too; a failed add keeps the fields', async () => {
+	const record = ( await import( './data.mjs' ) ).host();
+	const wrapper = await mountMenus( menusData( { metaBoxes: BOXES() } ), record );
+	await wrapper.find( '#custom-menu-item-url' ).setValue( 'example.org' );
+	await wrapper.find( '#submit-customlinkdiv' ).trigger( 'click' );
+	await settle();
+	const invalid = record.dirty.at( -1 ) ?? false;
+	api.respondWith( async () => {
+		throw Object.assign( new Error( 'Fixture failure.' ), { status: 500, code: 'fixture_failure' } );
+	} );
+	await wrapper.find( '#custom-menu-item-url' ).setValue( 'https://example.org/kept' );
+	await wrapper.find( '#custom-menu-item-name' ).setValue( 'Kept' );
+	await wrapper.find( '#submit-customlinkdiv' ).trigger( 'click' );
+	await settle();
+	expect( [ invalid, record.notices.map( ( notice ) => notice.message ), wrapper.find( '#custom-menu-item-url' ).element.value, wrapper.find( '#custom-menu-item-name' ).element.value, wrapper.find( '.customlinkdiv .spinner' ).classes( 'is-active' ), shownItems( wrapper ).length ] ).toEqual( [ true, [ 'Fixture failure.' ], 'https://example.org/kept', 'Kept', false, 4 ] );
+} );

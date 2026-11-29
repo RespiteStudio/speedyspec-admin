@@ -376,7 +376,7 @@ export default {
 			<template v-else-if="menu">
 				<NavMenusSelection v-if="data.manage" :manage="data.manage" :menus="data.menus ?? []" :selected="addNew ? 0 : Number( selection.menuId ) || 0" @select="select" />
 				<div id="nav-menus-frame" class="wp-clearfix">
-					<NavMenusSettingsColumn :labels="labels" :add-new="addNew" :data="data" :hidden-boxes="hiddenBoxes" :add="addFromBoxes" />
+					<NavMenusSettingsColumn :labels="labels" :add-new="addNew" :data="data" :hidden-boxes="hiddenBoxes" :add="addFromBoxes" @register-change="editor.touch" />
 					<div id="menu-management-liquid">
 						<div id="menu-management">
 							<NavMenusEditor :editor="editor" :menu="menu" :labels="labels" :add-new="addNew" :columns="columns" :busy="busy" @save="save" @delete="deleteMenu" />

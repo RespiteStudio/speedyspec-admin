@@ -11,7 +11,8 @@
  * - `heading`: `{ title, inPage: true }`. The heading is the page's own `h1` (the header
  *   renders it, with `tabindex="-1"`, which the page host focuses after navigation);
  * - `about` only: `release` and `version` (`{ display, major }`), `releaseLinks`
- *   (`{ releaseNotes, fieldGuide, releasePage }`, absolute URLs) and `returnLinks` (1 or 2 of
+ *   (`{ releaseNotes, fieldGuide, releasePage }`, absolute URLs, `esc_url_raw()`'d: the site
+ *   renders them through the DOM) and `returnLinks` (1 or 2 of
  *   `{ path, label }`, in the classic order, `path` relative to `wp-admin/`);
  * - `credits` only: `credits`, null or `{ blocks: [ { id, groups } ] }`, `id` one of `core`,
  *   `props`, `translators` and `libraries`;

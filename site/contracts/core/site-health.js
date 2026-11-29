@@ -1,6 +1,5 @@
 /**
- * Contract of Site Health (`site-health.php`), its Status tab and its plugin tabs (the Info tab is
- * Task 6's, through the same page).
+ * Contract of Site Health (`site-health.php`): its Status tab, its Info tab and its plugin tabs.
  *
  * `data` is the page's router data (wp_admin_get_site_health()): the document `title`, the
  * `heading`, the `bodyClasses`, the `tab`, the `tabs` (`{ classes, inline: [ tab ], more: [ tab ] }`,
@@ -8,7 +7,10 @@
  * `{ type, markup }`, inline markup: the HTTPS update's), the `storedProgress` (the stored counts'
  * score: `{ counts, progress, label, hasResults }`), the `status` of the Status tab (null on any
  * other tab: `{ direct: [ result ], async: [ plan ] }`), the `info` of the Info tab (null
- * otherwise) and the `tabHtml` (what `site_health_tab_content` printed, or null); or
+ * otherwise: `{ sections, copyText, sizes }`), the `tabHtmlBefore` (on the Info tab, what
+ * `site_health_tab_content` printed before core's own callback, which prints the classic Info
+ * body; null otherwise) and the `tabHtml` (what `site_health_tab_content` printed, on the Info tab
+ * after core's callback; or null); or
  * `{ failed: true }` when the screen could not be prepared.
  *
  * A result is `{ test, label, status, badge: { label, color }, description, actions, core,
@@ -33,7 +35,9 @@
  *   `menuCounts` go to the frame. A failed post is said in a notice and the ring keeps loading.
  *   With no test at all, `storedProgress` is shown without a post.
  * - A core result's description and actions are inert (kit/InertHtml); a plugin's are shown as
- *   classic prints them, their scripts run (kit/LegacyHtml), as is `tabHtml`. A click on a link
+ *   classic prints them, their scripts run (kit/LegacyHtml), as are `tabHtmlBefore` and `tabHtml`:
+ *   the Info tab shows `tabHtmlBefore`, then its body, then `tabHtml`, in classic's order. A
+ *   core Info section's description is inert, a plugin's runs. A click on a link
  *   listed in a result's `requests` posts its `request` under `wp-admin/v1` and opens the answer's
  *   `redirect` through the router.
  * - The accordions, Passed tests and the ellipsis button's menu open and close as classic's do.

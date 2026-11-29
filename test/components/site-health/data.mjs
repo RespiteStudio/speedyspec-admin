@@ -112,6 +112,7 @@ export const statusData = ( over = {} ) => ( {
 	storedProgress: { ...scored( {} ), hasResults: false },
 	status: { direct: [ PHP_SESSIONS, PLUGIN_VERSION ], async: [] },
 	info: null,
+	tabHtmlBefore: null,
 	tabHtml: null,
 	...over,
 } );

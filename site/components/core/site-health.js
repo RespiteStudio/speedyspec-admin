@@ -29,9 +29,10 @@ const isObject = ( value ) => Boolean( value ) && typeof value === 'object' && !
  * - the Info tab (`debug`, site-health/info.js): the sections WordPress gives, the directory sizes
  *   and the copy; its ring shows the stored score when the tab says so (`score`), as classic's
  *   getDirectorySizes() then recalculates it from the stored counts;
- * - any other tab, and after the Info tab's sections: what `site_health_tab_content` printed
- *   (`tabHtml`), as classic prints it, its scripts run (kit/LegacyHtml). A plugin tab's ring stays
- *   loading, as classic's does.
+ * - any other tab: what `site_health_tab_content` printed (`tabHtml`), as classic prints it, its
+ *   scripts run (kit/LegacyHtml). On the Info tab, in classic's order: what printed before core's
+ *   own callback (`tabHtmlBefore`), the Info body (which core's callback prints on classic), then
+ *   what printed after it (`tabHtml`). A plugin tab's ring stays loading, as classic's does.
  *
  * The body has the classes WordPress names while the page is shown, and the frame the page's
  * title (usePageChrome()). Leaving the page stops its run; coming back (Back from Info) runs the
@@ -51,6 +52,7 @@ export default {
 		const screenAssets = inject( SCREEN_ASSETS, null );
 		const statusTab = computed( () => ! pageFailed.value && isObject( props.data?.status ) );
 		const infoTab = computed( () => ! pageFailed.value && ! statusTab.value && isObject( props.data?.info ) );
+		const tabHtmlBefore = computed( () => ( infoTab.value && typeof props.data?.tabHtmlBefore === 'string' && props.data.tabHtmlBefore !== '' ? props.data.tabHtmlBefore : null ) );
 		const tabHtml = computed( () => ( ! pageFailed.value && ! statusTab.value && typeof props.data?.tabHtml === 'string' && props.data.tabHtml !== '' ? props.data.tabHtml : null ) );
 
 		const runner = useStatusRunner( {
@@ -78,7 +80,7 @@ export default {
 		const slotContext = computed( () => ( { data: props.data } ) );
 		// Core's own words for a request that failed: the page adds no string of its own.
 		const failedText = computed( () => brokenText() );
-		return { failedText, pageFailed, statusTab, infoTab, tabHtml, showStored: () => runner.showStored(), slotContext, status, progress, label, finished, allClear };
+		return { failedText, pageFailed, statusTab, infoTab, tabHtmlBefore, tabHtml, showStored: () => runner.showStored(), slotContext, status, progress, label, finished, allClear };
 	},
 	template: `
 		<p v-if="pageFailed" class="wp-admin-site-health-failed">{{ failedText }}</p>
@@ -87,6 +89,7 @@ export default {
 			<SiteHealthHeader :data="data" :progress="progress" :label="label" :finished="finished" />
 			<SiteHealthStatus v-if="statusTab" :status="status" :all-clear="allClear" />
 			<template v-else>
+				<div v-if="tabHtmlBefore" class="wp-admin-site-health-tab"><LegacyHtml :html="tabHtmlBefore" /></div>
 				<SiteHealthInfo v-if="infoTab" :info="data.info" @score="showStored" />
 				<div v-if="tabHtml" class="wp-admin-site-health-tab"><LegacyHtml :html="tabHtml" /></div>
 			</template>

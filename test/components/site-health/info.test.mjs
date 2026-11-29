@@ -154,6 +154,25 @@ test( 'plugin section: its fields, an array value as a list of "name: value", it
 	] );
 } );
 
+test( 'plugin content in classic\'s order: what printed before core\'s callback, the Info body, then what printed after it; each script run', async () => {
+	const wrapper = await mountSiteHealth( infoData( {
+		tabHtmlBefore: '<div class="acme-before">Before</div><script>window.__detachedFixtureInfo = "before";</script>',
+		tabHtml: '<div class="acme-after">After</div><script>window.__detachedFixtureTab = "after";</script>',
+	}, { sections: [ WP_CORE ], sizes: false } ) );
+	const order = [ '.acme-before', '.health-check-debug-tab', '.acme-after' ].map( ( selector ) => wrapper.find( selector ).element );
+	expect( [
+		Boolean( order[ 0 ].compareDocumentPosition( order[ 1 ] ) & Node.DOCUMENT_POSITION_FOLLOWING ),
+		Boolean( order[ 1 ].compareDocumentPosition( order[ 2 ] ) & Node.DOCUMENT_POSITION_FOLLOWING ),
+		window.__detachedFixtureInfo,
+		window.__detachedFixtureTab,
+	] ).toEqual( [ true, true, 'before', 'after' ] );
+} );
+
+test( 'tabHtmlBefore shows only on the Info tab', async () => {
+	const wrapper = await mountSiteHealth( infoData( { info: null, tab: 'acme', tabHtmlBefore: '<div class="acme-before">Before</div>', tabHtml: '<div class="acme-after">After</div>' } ) );
+	expect( [ wrapper.find( '.acme-before' ).exists(), wrapper.find( '.acme-after' ).exists() ] ).toEqual( [ false, true ] );
+} );
+
 test( 'hash: a click writes #health-check-section-<id> through router.setAddress() (hash, no data read); closing writes it too', async () => {
 	const record = routedHost( { origin: 'http://localhost', pathname: '/wp-admin/site-health.php', search: '?tab=debug', hash: '' } );
 	const wrapper = await mountSiteHealth( infoData(), record );

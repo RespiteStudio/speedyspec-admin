@@ -305,3 +305,14 @@ test( 'an unreachable WordPress is not reported as aborted', async () => {
 	const { fetch } = recorder( new TypeError( 'Failed to fetch' ) );
 	await assert.rejects( createApi( { fetch } ).get( 'wp-admin/v1/notices', {}, { timeout: 1000 } ), ( error ) => error.code === 'admin_upstream_unreachable' );
 } );
+
+test( 'an error carries the answer\'s headers, e.g. the attachment of a failed image upload', async () => {
+	const { fetch } = recorder( respond( 500, { code: 'internal_server_error', message: 'Critical.' }, { 'x-wp-upload-attachment-id': '77' } ), respond( 0, undefined ) );
+	const api = createApi( { fetch } );
+	await assert.rejects( api.post( 'wp-admin/v1/media/upload', {} ), ( error ) => {
+		assert.ok( error instanceof ApiError );
+		assert.equal( error.headers.get( 'X-WP-Upload-Attachment-ID' ), '77' );
+		return true;
+	} );
+	assert.equal( new ApiError( { status: 0, code: 'x', message: '' } ).headers, null );
+} );

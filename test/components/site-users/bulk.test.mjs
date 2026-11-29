@@ -120,10 +120,23 @@ test( 'resetpassword: the bulk Send password reset posts the checked users and f
 	await settle();
 	expect( api.calls ).toEqual( [
 		{ method: 'POST', route: BULK_ROUTE, payload: { action: 'resetpassword', users: [ 2 ], query: LIST } },
-		{ method: 'POST', route: 'wp-admin/v1/users/2/password-reset', payload: {} },
+		{ method: 'POST', route: 'wp-admin/v1/users/2/password-reset?context=network', payload: {} },
 	] );
 	expect( record.followed ).toEqual( [ answerFor( 'resetpassword' ) ] );
 	expect( record.notices.map( ( notice ) => [ notice.type, notice.message ] ) ).toEqual( [ [ 'success', 'A password reset link was emailed to First2 Last2.' ] ] );
+} );
+
+test( 'resetpassword: a failed answer of the row\'s request is WordPress\'s message in a focused page notice; no success notice; nothing is followed', async () => {
+	const record = host();
+	api.respondWith( async () => {
+		throw apiError( 'Cannot send password reset, permission denied.', 403, 'edit_user' );
+	} );
+	const wrapper = await mountSiteUsers( siteUsersData(), record );
+	await wrapper.find( '#user-3 .row-actions span.resetpassword a' ).trigger( 'click' );
+	await settle();
+	expect( api.calls ).toEqual( [ { method: 'POST', route: 'wp-admin/v1/users/3/password-reset?context=network', payload: {} } ] );
+	expect( record.notices.map( ( notice ) => [ notice.type, notice.message, notice.scope ] ) ).toEqual( [ [ 'error', 'Cannot send password reset, permission denied.', 'page' ] ] );
+	expect( record.followed ).toEqual( [] );
 } );
 
 test( 'a plugin\'s bulk action is posted as it is, with the checked users', async () => {

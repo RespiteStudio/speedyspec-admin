@@ -37,7 +37,7 @@ export const actionsOf = ( id, login = 'user' + id ) => [
 	{ action: 'edit', text: 'Edit', ariaLabel: null, classes: [], url: 'network/user-edit.php?user_id=' + id + '&' + REFERER, request: null },
 	{ action: 'remove', text: 'Remove', ariaLabel: null, classes: [ 'submitdelete' ], url: null, request: { method: 'POST', path: `network/sites/${ ID }/users/bulk?context=network`, body: { action: 'remove', users: [ id ] } } },
 	{ action: 'view', text: 'View', ariaLabel: 'View posts by ' + login, classes: [], url: 'http://localhost:8891/author/' + login + '/', request: null },
-	{ action: 'resetpassword', text: 'Send password reset', ariaLabel: null, classes: [ 'resetpassword' ], url: null, request: { method: 'POST', path: 'users/' + id + '/password-reset', body: {} } },
+	{ action: 'resetpassword', text: 'Send password reset', ariaLabel: null, classes: [ 'resetpassword' ], url: null, request: { method: 'POST', path: 'users/' + id + '/password-reset?context=network', body: {} } },
 ];
 
 /** A row of the list. `over` replaces any of its keys. */

@@ -1,6 +1,7 @@
 import { computed, nextTick, reactive, ref } from 'vue';
 import { adminHref } from '../dashboard-parts/links.js';
-import { childrenOf, parentOf } from './tree.js';
+import { canMove, childrenOf, focusLabel, move, moveTargets, orderOptions, parentOf, parentOptions, place, setOrder, setParent } from './tree.js';
+import { useItemDrag } from './drag.js';
 import { createBody, saveBody, validName } from './save.js';
 import { BulkActions, deletionSpeech } from './bulk.js';
 import NavMenusItem from './item.js';
@@ -27,6 +28,11 @@ import NavMenusItem from './item.js';
  * - addItems(): the items an add answered (the left column's boxes) appended, or first with
  *   `top`; "Menu item added" spoken and `menu-item-added` triggered with their `li`
  *   (addMenuItemToBottom(), addMenuItemToTop()).
+ * - The order (tree.js): moveItem() for the arrow keys on an edit link (RTL swaps left and right;
+ *   nothing with one item) and the `.field-move` buttons, each speaking `menus['moved' + Dir]`
+ *   (moveMenuItem()); the Menu Parent and Menu Order selects ("Menu parent updated", "Menu order
+ *   updated"); a drop of the drag (drag.js). Each keeps the focus where it was and marks the menu
+ *   changed; Save sends the new order and parents.
  */
 
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
@@ -71,7 +77,7 @@ const itemElement = ( id ) => globalThis.document?.getElementById?.( 'menu-item-
  * @param {Function} options.speak  What speaks to screen reader users.
  * @return {object} The state and its actions.
  */
-export function useMenuEditor( { labels, speak } ) {
+export function useMenuEditor( { labels, speak, limits = () => ( {} ) } ) {
 	const state = reactive( { name: '', autoAdd: false, locations: null, invalid: false, bulk: false, checkedOrder: [], describedBy: false } );
 	const items = ref( [] );
 	const dirty = ref( false );
@@ -183,7 +189,94 @@ export function useMenuEditor( { labels, speak } ) {
 
 	const parentIdAt = ( index ) => parentOf( items.value, index );
 
-	return { state, items, dirty, reset, touch, checkName, mayPost, body, newBody, remove, setBulk, check, pending, removeChecked, addItems, parentIdAt };
+	// The order ------------------------------------------------------------------------------------
+
+	/** The items as tree.js reads them. */
+	const flat = () => items.value.map( ( entry ) => ( { id: entry.id, depth: entry.depth, title: entry.title, shown: entry.shown, typeLabel: entry.typeLabel } ) );
+
+	/** Puts the editor's items in the order and at the depths of a tree.js list. */
+	function apply( next ) {
+		const byId = new Map( items.value.map( ( entry ) => [ entry.id, entry ] ) );
+		items.value = next.map( ( shallow ) => {
+			const entry = byId.get( shallow.id );
+			entry.depth = shallow.depth;
+			return entry;
+		} );
+		touch();
+	}
+
+	/** Gives the focus back to the element of `id` once the list is shown again. */
+	async function refocus( id ) {
+		await nextTick();
+		globalThis.document?.getElementById?.( id )?.focus?.();
+	}
+
+	const SPOKEN = { up: 'movedUp', down: 'movedDown', left: 'movedLeft', right: 'movedRight', top: 'movedTop' };
+
+	function moveItem( entry, dir, focusId = null ) {
+		const index = items.value.indexOf( entry );
+		if ( index < 0 || ! SPOKEN[ dir ] ) {
+			return;
+		}
+		apply( move( flat(), index, dir ) );
+		refocus( focusId ?? 'edit-' + entry.id );
+		speak( labels()[ SPOKEN[ dir ] ] ?? '' );
+	}
+
+	const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+	const ARROWS_RTL = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'right', ArrowRight: 'left' };
+
+	/** An arrow key on an item's edit link (refreshKeyboardAccessibility()). */
+	function onKey( entry, event ) {
+		const rtl = globalThis.document?.body?.classList?.contains?.( 'rtl' ) === true;
+		const dir = ( rtl ? ARROWS_RTL : ARROWS )[ event?.key ];
+		if ( ! dir || items.value.length === 1 ) {
+			return;
+		}
+		event.preventDefault?.();
+		moveItem( entry, dir );
+	}
+
+	function setItemParent( entry, parentId ) {
+		const index = items.value.indexOf( entry );
+		if ( index < 0 ) {
+			return;
+		}
+		apply( setParent( flat(), index, parentId ) );
+		refocus( 'edit-menu-item-parent-' + entry.id );
+		speak( labels().parentUpdated ?? '', 'polite' );
+	}
+
+	function setItemOrder( entry, order ) {
+		const index = items.value.indexOf( entry );
+		if ( index < 0 ) {
+			return;
+		}
+		apply( setOrder( flat(), index, order ) );
+		refocus( 'edit-menu-item-order-' + entry.id );
+		speak( labels().orderUpdated ?? '', 'polite' );
+	}
+
+	/** What an item's settings and edit link show of the order: its moves, the selects' options, the label. */
+	function placeOf( index ) {
+		const list = flat();
+		const moves = canMove( list, index );
+		const { outFrom, under } = moveTargets( list, index );
+		return {
+			moves: { ...moves, outFrom: moves.left ? list[ outFrom ]?.shown ?? '' : null, under: moves.right ? list[ under ]?.shown ?? '' : null },
+			parents: parentOptions( list, index, labels() ),
+			orders: orderOptions( list, index, labels() ),
+			focus: focusLabel( list, index, labels() ),
+		};
+	}
+
+	const listElement = ref( null );
+	const drag = useItemDrag( listElement, () => items.value, {
+		limits,
+		onDrop: ( { from, to, depth } ) => apply( place( flat(), from, to, depth ) ),
+	} ).state;
+
+	return { state, items, dirty, reset, touch, checkName, mayPost, body, newBody, remove, setBulk, check, pending, removeChecked, addItems, parentIdAt, moveItem, onKey, setItemParent, setItemOrder, placeOf, listElement, drag };
 }
 
 export default {
@@ -226,20 +319,33 @@ export default {
 							<div v-if="menu.instructions" id="menu-instructions" :class="[ 'post-body-plain', { 'menu-instructions-inactive': editor.items.value.length > 0 } ]"><p>{{ menu.instructions }}</p></div>
 							<div v-if="menu.pendingNotice" class="notice notice-info notice-alt inline"><p>{{ menu.pendingNotice }}</p></div>
 							<div v-if="menu.invalidNotice" class="notice notice-error notice-alt inline"><p>{{ menu.invalidNotice }}</p></div>
-							<ul :class="[ 'menu', { 'bulk-selection': editor.state.bulk } ]" id="menu-to-edit">
-								<NavMenusItem
-									v-for="( entry, index ) in editor.items.value"
-									:key="entry.id"
-									:entry="entry"
-									:labels="labels"
-									:columns="columns"
-									:bulk="editor.state.bulk"
-									:parent-id="editor.parentIdAt( index )"
-									:position="index + 1"
-									@remove="editor.remove( entry )"
-									@check="( checked ) => editor.check( entry, checked )"
-									@change="editor.touch"
-								/>
+							<ul :class="[ 'menu', { 'bulk-selection': editor.state.bulk } ]" id="menu-to-edit" :ref="( element ) => { editor.listElement.value = element; }">
+								<template v-for="( entry, index ) in editor.items.value" :key="entry.id">
+									<li v-if="editor.drag.active && editor.drag.before === entry.id" :class="[ 'sortable-placeholder', 'menu-item-depth-' + editor.drag.depth ]" :style="{ height: editor.drag.height + 'px' }"></li>
+									<NavMenusItem
+										:entry="entry"
+										:labels="labels"
+										:columns="columns"
+										:bulk="editor.state.bulk"
+										:parent-id="editor.parentIdAt( index )"
+										:position="index + 1"
+										:place="editor.placeOf( index )"
+										:style="editor.drag.active && editor.drag.ids.includes( entry.id ) ? 'display: none;' : null"
+										@remove="editor.remove( entry )"
+										@check="( checked ) => editor.check( entry, checked )"
+										@change="editor.touch"
+										@key="( event ) => editor.onKey( entry, event )"
+										@move="( dir ) => editor.moveItem( entry, dir, 'edit-' + entry.id )"
+										@parent="( id ) => editor.setItemParent( entry, id )"
+										@order="( order ) => editor.setItemOrder( entry, order )"
+									/>
+								</template>
+								<li v-if="editor.drag.active && editor.drag.before === null" :class="[ 'sortable-placeholder', 'menu-item-depth-' + editor.drag.depth ]" :style="{ height: editor.drag.height + 'px' }"></li>
+							</ul>
+							<ul v-if="editor.drag.active" class="menu wp-admin-nav-menus-drag-helper" aria-hidden="true" :style="{ position: 'fixed', left: editor.drag.left + 'px', top: editor.drag.top + 'px', width: editor.drag.width + 'px', zIndex: 100000, pointerEvents: 'none', margin: 0 }">
+								<li v-for="entry in editor.items.value.filter( ( candidate ) => editor.drag.ids.includes( candidate.id ) )" :key="entry.id" :class="[ 'menu-item', 'menu-item-edit-inactive', 'menu-item-depth-' + Math.max( 0, entry.depth - ( editor.items.value.find( ( candidate ) => candidate.id === editor.drag.ids[ 0 ] )?.depth ?? 0 ) ) ]">
+									<div class="menu-item-bar"><div class="menu-item-handle"><span class="item-title"><span class="menu-item-title">{{ entry.shown }}</span></span><span class="item-controls"><span class="item-type">{{ entry.typeLabel }}</span></span></div></div>
+								</li>
 							</ul>
 						</template>
 						<p v-else class="post-body-plain" id="menu-name-desc">{{ menu.nameDescription }}</p>

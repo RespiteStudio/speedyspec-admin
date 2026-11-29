@@ -1,14 +1,15 @@
+import NavMenusMetaBoxes from './meta-boxes.js';
+
 /*
  * The left column of the Edit Menus tab (`#menu-settings-column`), as nav-menus.php prints it:
- * `metabox-holder`, `metabox-holder-disabled` on the add-new screen, and `form#nav-menu-meta` with
- * "Add menu items".
- *
- * The column's shell only. The Add menu items boxes (the accordion of `metaBoxes`, their tabs,
- * paging, search, Select All and Add to Menu, the plugin boxes) are the left column's own parts:
- * they add items through the page's `addItems()` and read `hiddenBoxes` and `disabled` from here.
+ * `metabox-holder`, `metabox-holder-disabled` on the add-new screen, and `form#nav-menu-meta`
+ * (which never submits) with the selected menu, "Add menu items" and the boxes (meta-boxes.js):
+ * the boxes WordPress lists, without those Screen Options hides, disabled when WordPress says so
+ * (`boxesDisabled`). Each adds items through `add()`, the page's `POST nav-menus/items`.
  */
 export default {
 	name: 'NavMenusSettingsColumn',
+	components: { NavMenusMetaBoxes },
 	props: {
 		labels: { type: Object, required: true },
 		addNew: { type: Boolean, default: false },
@@ -16,13 +17,17 @@ export default {
 		data: { type: Object, required: true },
 		// The boxes Screen Options hides (their IDs).
 		hiddenBoxes: { type: Array, default: () => [] },
+		// `( items, { top } ) => Promise<boolean>`: adds the items to the menu shown.
+		add: { type: Function, default: async () => false },
 	},
-	emits: [ 'add' ],
 	template: `
 		<div id="menu-settings-column" :class="[ 'metabox-holder', { 'metabox-holder-disabled': addNew } ]">
 			<div class="clear"></div>
 			<form id="nav-menu-meta" class="nav-menu-meta" method="post" enctype="multipart/form-data" @submit.prevent>
+				<input type="hidden" name="menu" id="nav-menu-meta-object-id" :value="String( Number( data.selection?.menuId ) || 0 )" />
+				<input type="hidden" name="action" value="add-menu-item" />
 				<h2>{{ labels.addMenuItems }}</h2>
+				<NavMenusMetaBoxes :boxes="Array.isArray( data.metaBoxes ) ? data.metaBoxes : []" :labels="labels" :hidden-boxes="hiddenBoxes" :disabled="data.boxesDisabled === true" :one-location="data.selection?.oneLocationNoMenus === true" :add="add" />
 			</form>
 		</div>
 	`,

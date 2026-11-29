@@ -10,6 +10,11 @@ import PluginNote from '../list-table-parts/plugin-note.js';
  * note that this screen does not save those fields); Original, Remove and Cancel; and the hidden
  * `menu-item-data-*` fields.
  *
+ * Between the fields and the plugins' output, the Menu Parent and Menu Order selects
+ * (`.field-move-combo`); after it, the `.field-move` buttons (Up one, Down one, Out from under %s,
+ * Under %s, To the top), each shown where the item can move that way (`place`, the editor's
+ * placeOf()), the whole set only with more than one item. Each asks the editor to move the item.
+ *
  * The advanced fields hidden by Screen Options carry `hidden-field` (nav-menu.js columns.checked()
  * and unchecked()), the plugin's `.field-<key>` elements too. The fields edit the item they are
  * given (`entry`), which belongs to the editor.
@@ -25,8 +30,9 @@ export default {
 		columns: { type: Array, default: () => [] },
 		parentId: { type: Number, default: 0 },
 		position: { type: Number, default: 0 },
+		place: { type: Object, default: null },
 	},
-	emits: [ 'title', 'remove', 'cancel', 'change' ],
+	emits: [ 'title', 'remove', 'cancel', 'change', 'move', 'parent', 'order' ],
 	setup( props ) {
 		const pluginFields = ref( null );
 		const hidden = ( key ) => props.columns.some( ( column ) => column.key === key && column.hidden === true );
@@ -52,7 +58,11 @@ export default {
 
 		const [ originalBefore, originalAfter ] = String( props.labels.original ?? '%s' ).split( '%s' );
 
-		return { pluginFields, hidden, originalBefore, originalAfter: originalAfter ?? '' };
+		const moves = () => props.place?.moves ?? {};
+		const shown = ( dir ) => ( moves()[ dir ] === true ? 'display: inline;' : 'display: none;' );
+		const named = ( text, name ) => ( typeof name === 'string' ? String( text ?? '%s' ).replace( '%s', () => name ) : '' );
+
+		return { pluginFields, hidden, originalBefore, originalAfter: originalAfter ?? '', moves, shown, named };
 	},
 	template: `
 		<div class="menu-item-settings wp-clearfix" :id="'menu-item-settings-' + entry.id">
@@ -102,10 +112,34 @@ export default {
 				</label>
 			</p>
 
+			<div class="field-move-combo description-group">
+				<p class="description description-wide">
+					<label :for="'edit-menu-item-parent-' + entry.id">{{ labels.menuParent }}</label>
+					<select class="edit-menu-item-parent widefat" :id="'edit-menu-item-parent-' + entry.id" :name="'menu-item-parent[' + entry.id + ']'" @change="$emit( 'parent', Number( $event.target.value ) || 0 )">
+						<option v-for="option in place?.parents ?? []" :key="option.value" :value="String( option.value )" :selected="option.selected">{{ option.label }}</option>
+					</select>
+				</p>
+				<p class="description description-wide">
+					<label :for="'edit-menu-item-order-' + entry.id">{{ labels.menuOrder }}</label>
+					<select class="edit-menu-item-order widefat" :id="'edit-menu-item-order-' + entry.id" :name="'menu-item-order[' + entry.id + ']'" @change="$emit( 'order', Number( $event.target.value ) || 0 )">
+						<option v-for="option in place?.orders ?? []" :key="option.value" :value="String( option.value )" :selected="option.selected">{{ option.label }}</option>
+					</select>
+				</p>
+			</div>
+
 			<template v-if="typeof entry.customFieldsHtml === 'string'">
 				<LegacyHtml ref="pluginFields" class="wp-admin-nav-menus-item-fields" :html="entry.customFieldsHtml" @change="$emit( 'change' )" />
 				<PluginNote />
 			</template>
+
+			<fieldset class="field-move hide-if-no-js description description-wide" :style="moves().shown === true ? null : 'display: none;'">
+				<span class="field-move-visual-label" aria-hidden="true">{{ labels.move }}</span>
+				{{ ' ' }}<button type="button" class="button-link menus-move menus-move-up" data-dir="up" :style="shown( 'up' )" :aria-label="labels.moveUp" @click="$emit( 'move', 'up' )">{{ labels.upOne }}</button>
+				{{ ' ' }}<button type="button" class="button-link menus-move menus-move-down" data-dir="down" :style="shown( 'down' )" :aria-label="labels.moveDown" @click="$emit( 'move', 'down' )">{{ labels.downOne }}</button>
+				{{ ' ' }}<button type="button" class="button-link menus-move menus-move-left" data-dir="left" :style="shown( 'left' )" :aria-label="moves().left ? named( labels.moveOutFrom, moves().outFrom ) : null" @click="$emit( 'move', 'left' )">{{ moves().left ? named( labels.outFrom, moves().outFrom ) : '' }}</button>
+				{{ ' ' }}<button type="button" class="button-link menus-move menus-move-right" data-dir="right" :style="shown( 'right' )" :aria-label="moves().right ? named( labels.moveUnder, moves().under ) : null" @click="$emit( 'move', 'right' )">{{ moves().right ? named( labels.under, moves().under ) : '' }}</button>
+				{{ ' ' }}<button type="button" class="button-link menus-move menus-move-top" data-dir="top" :style="shown( 'top' )" :aria-label="labels.moveToTop" @click="$emit( 'move', 'top' )">{{ labels.toTheTop }}</button>
+			</fieldset>
 
 			<div class="menu-item-actions description-wide submitbox">
 				<p v-if="typeof entry.originalTitle === 'string'" class="link-to-original">{{ originalBefore }}<a :href="entry.originalUrl ?? ''">{{ entry.originalTitle }}</a>{{ originalAfter }}</p>

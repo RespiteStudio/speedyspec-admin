@@ -55,7 +55,7 @@ test( 'the item: classic ids and classes, its handle, its type', async () => {
 		true,
 		false,
 		'Custom Link',
-		'Edit menu item',
+		'Edit Team (Custom Link, sub-item 1 of 1 under About)',
 		'Edit',
 		true,
 		true,

@@ -332,3 +332,88 @@ export const openItem = ( wrapper, id ) => wrapper.find( '#edit-' + id ).trigger
 
 /** Clicks Save Menu (the header's) or the footer's. */
 export const clickSave = ( wrapper, where = 'header' ) => wrapper.find( '#save_menu_' + where ).trigger( 'click' );
+
+/** A checklist item of a box as _wp_admin_nav_menu_checklist_items() gives it: a page unless `over` says otherwise. */
+export const boxItem = ( key, objectId, over = {} ) => ( {
+	key,
+	objectId,
+	object: 'page',
+	parentId: 0,
+	type: 'post_type',
+	title: 'Page ' + objectId,
+	url: 'http://localhost:8931/?page_id=' + objectId,
+	target: '',
+	attrTitle: '',
+	classes: '',
+	xfn: '',
+	label: 'Page ' + objectId,
+	postStates: [],
+	addToTop: false,
+	depth: 0,
+	...over,
+} );
+
+/** A post type box's panel (_wp_admin_nav_menu_post_type_panel()); `over` replaces any of its keys. */
+export const postTypePanel = ( name, over = {} ) => ( {
+	box: 'add-post-type-' + name,
+	kind: 'post_type',
+	tabs: [
+		{ key: 'recent', label: 'Most Recent', region: 'Most Recent' },
+		{ key: 'all', label: 'View All', region: name === 'page' ? 'All Pages' : 'All Posts' },
+		{ key: 'search', label: 'Search', region: name === 'page' ? 'Search Pages' : 'Search Posts' },
+	],
+	current: 'recent',
+	items: [],
+	pagination: null,
+	specials: [],
+	message: null,
+	...over,
+} );
+
+/** A taxonomy box's panel (_wp_admin_nav_menu_taxonomy_panel()). */
+export const taxonomyPanel = ( name, over = {} ) => ( {
+	box: 'add-' + name,
+	kind: 'taxonomy',
+	tabs: [
+		{ key: 'most-used', label: 'Most Used', region: 'Most Used' },
+		{ key: 'all', label: 'View All', region: 'All Categories' },
+		{ key: 'search', label: 'Search', region: 'Search Categories' },
+	],
+	current: 'most-used',
+	items: [],
+	pagination: null,
+	specials: [],
+	message: null,
+	...over,
+} );
+
+/** The boxes of _wp_admin_nav_menus_meta_boxes(): Pages (open), Posts, Custom Links, Categories, and Tags hidden. */
+export const BOXES = () => [
+	{ id: 'add-post-type-page', title: 'Pages', kind: 'post_type', open: true, hidden: false, panel: postTypePanel( 'page', { items: [ boxItem( -1, 0, { object: '', type: 'custom', title: 'Home', label: 'Home', url: 'http://localhost:8931/', addToTop: true } ), boxItem( -2, 2, { title: 'About', label: 'About' } ), boxItem( -3, 3, { title: 'Team', label: 'Team', depth: 1, parentId: 0 } ) ] } ) },
+	{ id: 'add-post-type-post', title: 'Posts', kind: 'post_type', open: false, hidden: false, panel: postTypePanel( 'post', { items: [ boxItem( -4, 7, { object: 'post', title: 'Hello', label: 'Hello' } ) ] } ) },
+	{ id: 'add-custom-links', title: 'Custom Links', kind: 'custom', open: false, hidden: false },
+	{ id: 'add-category', title: 'Categories', kind: 'taxonomy', open: false, hidden: false, panel: taxonomyPanel( 'category', { items: [ boxItem( -5, 1, { object: 'category', type: 'taxonomy', title: 'Uncategorized', label: 'Uncategorized' } ) ] } ) },
+	{ id: 'add-post_tag', title: 'Tags', kind: 'taxonomy', open: false, hidden: true, panel: taxonomyPanel( 'post_tag', { box: 'add-post_tag' } ) },
+];
+
+/** The Manage Locations tab (`?action=locations`) with two locations, Primary held by menu 5. */
+export const locationsData = ( over = {} ) => menusData( {
+	tab: 'locations',
+	tabs: [
+		{ key: 'edit', label: 'Edit Menus', path: 'nav-menus.php', current: false },
+		{ key: 'locations', label: 'Manage Locations', path: 'nav-menus.php?action=locations', current: true },
+	],
+	liveLink: { label: 'Manage with Live Preview', href: 'customize.php?autofocus%5Bsection%5D=menu_locations' },
+	selection: { menuId: 5, addNew: false, oneLocationNoMenus: false, locationsTab: true, recentlyEdited: 5 },
+	menu: null,
+	locationsTable: {
+		intro: 'Your theme supports 2 menus. Select which menu appears in each location.',
+		rows: [
+			{ key: 'primary', label: 'Primary menu', assigned: 5, options: [ { id: 5, name: 'Main' }, { id: 6, name: 'Footer links' } ], editPath: 'nav-menus.php?action=edit&menu=5', newPath: 'nav-menus.php?action=edit&menu=0&use-location=primary' },
+			{ key: 'footer', label: 'Secondary menu', assigned: 0, options: [ { id: 5, name: 'Main' }, { id: 6, name: 'Footer links' } ], editPath: null, newPath: 'nav-menus.php?action=edit&menu=0&use-location=footer' },
+		],
+		afterHtml: null,
+	},
+	screenOptions: { ...SCREEN_OPTIONS(), show: false },
+	...over,
+} );

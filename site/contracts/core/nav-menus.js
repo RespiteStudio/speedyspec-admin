@@ -52,6 +52,14 @@
  *   `notices` (`[ { type, markup } ]`) are shown with its `page`, or its `redirect` is followed.
  * - Delete Menu, after classic's question: `DELETE wp-admin/v1/nav-menus/<id>`; then the menu
  *   WordPress shows next, or the answer's `redirect`.
+ * - Add to Menu (the boxes of `metaBoxes`, Custom Links, a plugin box's checked `menu-item[n][…]`
+ *   inputs): `POST wp-admin/v1/nav-menus/items` `{ menu, items: [ { objectId, object, type, title,
+ *   url, … } ] }`; the answer's `items` (each as `menu.items`, `pending`) are appended, or first
+ *   for Home or the front page.
+ * - A box's tabs, View All's pages and Search: `GET wp-admin/v1/nav-menus/meta-box` `{ box, tab:
+ *   'recent'|'all'|'search'|'most-used', paged, q }`, answering the panel.
+ * - Manage Locations' Save Changes: `POST wp-admin/v1/nav-menus/locations` `{ locations: { key:
+ *   menuId } }`; the answer's `notices` are shown with its `page`.
  * - Screen Options: `POST wp-admin/v1/screen-preferences/nav-menus` with `hidden` (the boxes) or
  *   `columnsHidden` (the advanced menu properties).
  *

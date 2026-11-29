@@ -8,6 +8,7 @@ import { DieError, usePageActions, usePageChrome } from './list-table-parts/page
 import NavMenusSelection, { selectPath } from './nav-menus/selection.js';
 import NavMenusSettingsColumn from './nav-menus/settings-column.js';
 import NavMenusEditor, { useMenuEditor } from './nav-menus/editor.js';
+import NavMenusLocations from './nav-menus/locations.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [ 'nav-menus' ];
@@ -53,11 +54,14 @@ let carried = null;
  *   leave warning, and `beforeunload` for the document); not on the add-new screen, as classic.
  * - Screen Options: the boxes ("Screen elements") and the advanced menu properties, saved for the
  *   user; a hidden property hides its fields in every item at once.
- * - `addItems( items, { top } )` takes the items an add answered (the left column's boxes).
+ * - The left column's boxes add items: `POST nav-menus/items`, the answer's items appended (or
+ *   first) by the editor (`addItems( items, { top } )`); a failure is said.
+ * - Manage Locations: Save Changes posts `nav-menus/locations` and shows the answer's page and
+ *   "Menu locations updated."; a changed location warns on leaving until then.
  */
 export default {
 	name: 'NavMenus',
-	components: { DieError, InlineMarkup, NavMenusSelection, NavMenusSettingsColumn, NavMenusEditor },
+	components: { DieError, InlineMarkup, NavMenusSelection, NavMenusSettingsColumn, NavMenusEditor, NavMenusLocations },
 	props: {
 		data: { type: Object, required: true },
 		page: { type: Object, required: true },
@@ -81,14 +85,16 @@ export default {
 		const hasList = computed( () => menu.value !== null && ! addNew.value );
 		const href = ( path ) => adminHref( typeof path === 'string' ? path : '', where() );
 
-		const editor = useMenuEditor( { labels: () => labels.value, speak } );
+		const editor = useMenuEditor( { labels: () => labels.value, speak, limits: () => ( isObject( data.value.limits ) ? data.value.limits : {} ) } );
 		const messages = ref( [] );
 		const busy = ref( false );
 		const hiddenBoxes = ref( [] );
 		const hiddenColumns = ref( [] );
+		const locationsChanged = ref( false );
 
 		function display( next, notices = null ) {
 			shown.value = next;
+			locationsChanged.value = false;
 			editor.reset( isObject( next?.menu ) ? next.menu : null );
 			const options = isObject( next?.screenOptions ) ? next.screenOptions : {};
 			hiddenBoxes.value = list( options.boxes ).filter( ( box ) => box?.hidden === true ).map( ( box ) => box.id );
@@ -108,7 +114,7 @@ export default {
 
 		// Unsaved changes --------------------------------------------------------------------------
 
-		const warns = computed( () => editor.dirty.value && hasList.value );
+		const warns = computed( () => ( editor.dirty.value && hasList.value ) || locationsChanged.value );
 		let released = false;
 		let unmounted = false;
 		function applyWarning() {
@@ -219,6 +225,40 @@ export default {
 			}
 		}
 
+		/** The left column's add: `POST nav-menus/items`, the answer's items added to the editor. */
+		async function addFromBoxes( items, { top = false } = {} ) {
+			if ( ! menu.value || addNew.value ) {
+				return false;
+			}
+			try {
+				const answer = await api.post( ROUTE + '/items', { menu: Number( menu.value.id ) || 0, items: list( items ) } );
+				await editor.addItems( list( answer?.items ), { top } );
+				return true;
+			} catch ( error ) {
+				await failed( error, 'The menu items could not be added:' );
+				return false;
+			}
+		}
+
+		/** Manage Locations' Save Changes: `POST nav-menus/locations`, then the answer's page. */
+		async function saveLocations( locations ) {
+			if ( busy.value ) {
+				return;
+			}
+			busy.value = true;
+			try {
+				release( true );
+				const answer = await api.post( ROUTE + '/locations', { locations } );
+				release( false );
+				await showAnswer( answer );
+			} catch ( error ) {
+				release( false );
+				await failed( error, 'The menu locations could not be saved:' );
+			} finally {
+				busy.value = false;
+			}
+		}
+
 		function select( id ) {
 			router?.navigate?.( href( selectPath( id ) ) );
 		}
@@ -303,7 +343,7 @@ export default {
 
 		return {
 			pageFailed, dieError, data, labels, menu, selection, addNew, href, editor, messages, busy, columns, hiddenBoxes,
-			dismiss, supportShown, save, deleteMenu, select,
+			dismiss, supportShown, save, deleteMenu, select, addFromBoxes, saveLocations, locationsChanged, where,
 			addItems: ( items, options ) => editor.addItems( items, options ),
 		};
 	},
@@ -328,12 +368,15 @@ export default {
 			</div>
 
 			<template v-if="data.tab === 'locations'">
-				<p v-if="data.locationsTable">{{ data.locationsTable.intro }}</p>
+				<template v-if="data.locationsTable">
+					<p>{{ data.locationsTable.intro }}</p>
+					<NavMenusLocations :table="data.locationsTable" :labels="labels" :busy="busy" :where="where()" @save="saveLocations" @change="locationsChanged = true" />
+				</template>
 			</template>
 			<template v-else-if="menu">
 				<NavMenusSelection v-if="data.manage" :manage="data.manage" :menus="data.menus ?? []" :selected="addNew ? 0 : Number( selection.menuId ) || 0" @select="select" />
 				<div id="nav-menus-frame" class="wp-clearfix">
-					<NavMenusSettingsColumn :labels="labels" :add-new="addNew" :data="data" :hidden-boxes="hiddenBoxes" />
+					<NavMenusSettingsColumn :labels="labels" :add-new="addNew" :data="data" :hidden-boxes="hiddenBoxes" :add="addFromBoxes" />
 					<div id="menu-management-liquid">
 						<div id="menu-management">
 							<NavMenusEditor :editor="editor" :menu="menu" :labels="labels" :add-new="addNew" :columns="columns" :busy="busy" @save="save" @delete="deleteMenu" />

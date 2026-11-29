@@ -16,6 +16,9 @@ import NavMenusItemSettings from './item-settings.js';
  * - The Navigation Label updates the title as it is typed, "(no label)" with `no-title` when it is
  *   empty (initPreviewing()).
  * - Remove asks the editor to remove the item (eventOnClickMenuItemDelete()).
+ * - The edit link is labelled with the item's place (`place.focus`); an arrow key on it asks the
+ *   editor to move the item (`key`), as do the settings' move buttons and selects (`move`,
+ *   `parent`, `order`).
  *
  * Everything shown is text. The item is the editor's: this part edits it in place.
  */
@@ -36,8 +39,10 @@ export default {
 		bulk: { type: Boolean, default: false },
 		parentId: { type: Number, default: 0 },
 		position: { type: Number, default: 0 },
+		// The editor's placeOf(): `moves`, `parents`, `orders`, `focus`.
+		place: { type: Object, default: null },
 	},
-	emits: [ 'remove', 'check', 'change' ],
+	emits: [ 'remove', 'check', 'change', 'key', 'move', 'parent', 'order' ],
 	setup( props, { emit } ) {
 		const entry = props.entry;
 
@@ -77,12 +82,12 @@ export default {
 					</label>
 					<span class="item-controls">
 						<span class="item-type">{{ entry.typeLabel }}</span>
-						{{ ' ' }}<a class="item-edit" :id="'edit-' + entry.id" :href="editHref()" :aria-label="labels.editItem" @click.prevent="toggle"><span class="screen-reader-text">{{ labels.edit }}</span></a>
+						{{ ' ' }}<a class="item-edit" :id="'edit-' + entry.id" :href="editHref()" :aria-label="place?.focus ?? labels.editItem" @click.prevent="toggle" @keydown="$emit( 'key', $event )"><span class="screen-reader-text">{{ labels.edit }}</span></a>
 					</span>
 				</div>
 			</div>
 
-			<NavMenusItemSettings :entry="entry" :labels="labels" :columns="columns" :parent-id="parentId" :position="position" @title="retitle" @remove="$emit( 'remove' )" @cancel="cancel" @change="$emit( 'change' )" />
+			<NavMenusItemSettings :entry="entry" :labels="labels" :columns="columns" :parent-id="parentId" :position="position" :place="place" @title="retitle" @remove="$emit( 'remove' )" @cancel="cancel" @change="$emit( 'change' )" @move="( dir ) => $emit( 'move', dir )" @parent="( id ) => $emit( 'parent', id )" @order="( order ) => $emit( 'order', order )" />
 			<ul class="menu-item-transport"></ul>
 		</li>
 	`,

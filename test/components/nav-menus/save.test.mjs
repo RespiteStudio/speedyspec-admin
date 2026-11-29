@@ -192,6 +192,30 @@ describe( 'the page', () => {
 		expect( record.followed ).toEqual( [ { notices: [], redirect: 'nav-menus.php?menu=9' } ] );
 	} );
 
+	test( 'carried notices: a redirect whose navigation fails carries nothing to the next page', async () => {
+		api.respondWith( async () => ( { notices: [ { type: 'success', markup: '<strong>Main</strong> has been updated.' } ], redirect: 'nav-menus.php?menu=9' } ) );
+		const record = host();
+		record.provide.router.follow = async () => {
+			throw new Error( 'Fixture navigation failure.' );
+		};
+		const wrapper = await mountMenus( menusData(), record );
+		await clickSave( wrapper );
+		await settle();
+		wrapper.unmount();
+		const next = await mountMenus( menusData(), host() );
+		expect( next.find( '#message' ).exists() ).toBe( false );
+	} );
+
+	test( 'carried notices: a redirect that leaves this page shown carries nothing to a later page', async () => {
+		api.respondWith( async () => ( { notices: [ { type: 'success', markup: '<strong>Main</strong> has been updated.' } ], redirect: 'nav-menus.php?menu=9' } ) );
+		const wrapper = await mountMenus();
+		await clickSave( wrapper );
+		await settle();
+		wrapper.unmount();
+		const next = await mountMenus( menusData(), host() );
+		expect( next.find( '#message' ).exists() ).toBe( false );
+	} );
+
 	test( 'a failed answer: the error is said, nothing the user changed is lost, the warning stays', async () => {
 		api.respondWith( async () => {
 			throw apiError( 'Fixture failure.' );

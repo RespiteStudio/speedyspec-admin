@@ -206,7 +206,7 @@ msgstr ""
 msgid "The media files could not be loaded."
 msgstr ""
 
-#: site/components/core/nav-menus.js:293
+#: site/components/core/nav-menus.js:311
 msgid "The menus could not be loaded."
 msgstr ""
 

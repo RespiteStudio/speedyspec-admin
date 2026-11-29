@@ -108,7 +108,7 @@ export default {
 			</template>
 
 			<div class="menu-item-actions description-wide submitbox">
-				<p v-if="entry.type !== 'custom' && typeof entry.originalTitle === 'string'" class="link-to-original">{{ originalBefore }}<a :href="entry.originalUrl ?? ''">{{ entry.originalTitle }}</a>{{ originalAfter }}</p>
+				<p v-if="typeof entry.originalTitle === 'string'" class="link-to-original">{{ originalBefore }}<a :href="entry.originalUrl ?? ''">{{ entry.originalTitle }}</a>{{ originalAfter }}</p>
 				<a class="item-delete submitdelete deletion" :id="'delete-' + entry.id" :href="'#menu-item-' + entry.id" @click.prevent="$emit( 'remove' )">{{ labels.remove }}</a>
 				<span class="meta-sep hide-if-no-js"> | </span>
 				<a class="item-cancel submitcancel hide-if-no-js" :id="'cancel-' + entry.id" :href="'#menu-item-settings-' + entry.id" @click.prevent="$emit( 'cancel' )">{{ labels.cancel }}</a>

@@ -67,7 +67,7 @@ export default {
 		return { toggle, retitle, cancel, editHref, check: ( event ) => emit( 'check', event.target.checked ) };
 	},
 	template: `
-		<li :id="'menu-item-' + entry.id" :class="[ 'menu-item', 'menu-item-depth-' + entry.depth, 'menu-item-' + entry.object, entry.open ? 'menu-item-edit-active' : 'menu-item-edit-inactive', { 'menu-item-invalid': entry.invalid, pending: entry.pending && ! entry.invalid } ]">
+		<li :id="'menu-item-' + entry.id" :class="[ 'menu-item', 'menu-item-depth-' + entry.depth, 'menu-item-' + entry.object, entry.open ? 'menu-item-edit-active' : 'menu-item-edit-inactive', { 'menu-item-invalid': entry.invalid, pending: entry.pending } ]">
 			<div class="menu-item-bar">
 				<div class="menu-item-handle">
 					<label class="item-title" :for="'menu-item-checkbox-' + entry.id">

@@ -112,7 +112,17 @@ test( 'page from data: the two columns, the settings column for the boxes', asyn
 test( 'page from data: the theme support notice', async () => {
 	const wrapper = await mountMenus( menusData( { supportNotice: { markup: 'Your theme does not natively support menus, but you can use them in sidebars by adding a &#8220;Navigation Menu&#8221; widget on the <a href="widgets.php">Widgets</a> screen.' } } ) );
 	const notice = wrapper.find( '.notice.updated.is-dismissible' );
-	expect( [ notice.find( 'a' ).text(), notice.text() ] ).toEqual( [ 'Widgets', expect.stringContaining( 'Navigation Menu' ) ] );
+	expect( [ notice.find( 'a' ).text(), notice.text(), notice.attributes( 'id' ) ] ).toEqual( [ 'Widgets', expect.stringContaining( 'Navigation Menu' ), 'message' ] );
+} );
+
+test( 'page from data: the theme support notice comes after a write\'s notices, as classic appends it', async () => {
+	const support = { markup: 'Your theme does not natively support menus, but you can use them in sidebars by adding a &#8220;Navigation Menu&#8221; widget on the <a href="widgets.php">Widgets</a> screen.' };
+	api.respondWith( async () => ( { notices: [ { type: 'success', markup: '<strong>Main</strong> has been updated.' } ], page: menusData( { supportNotice: support } ) } ) );
+	const wrapper = await mountMenus( menusData( { supportNotice: support } ) );
+	await wrapper.find( '#save_menu_footer' ).trigger( 'click' );
+	await settle();
+	const shown = wrapper.findAll( '.notice.is-dismissible' ).filter( ( notice ) => ! notice.classes( 'inline' ) );
+	expect( shown.map( ( notice ) => [ notice.attributes( 'id' ) ?? null, notice.find( 'p' ).text().slice( 0, 12 ) ] ) ).toEqual( [ [ 'message', 'Main has bee' ], [ null, 'Your theme d' ] ] );
 } );
 
 test( 'page from data: a menu name runs nothing', async () => {

@@ -1,4 +1,4 @@
-import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import api from '@wp-admin/api';
 import { __ } from '../../runtime/text.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
@@ -110,6 +110,7 @@ export default {
 
 		const warns = computed( () => editor.dirty.value && hasList.value );
 		let released = false;
+		let unmounted = false;
 		function applyWarning() {
 			pageState?.setDirty?.( editor.dirty.value && ! released );
 			pageState?.setLeaveWarning?.( warns.value && ! released ? labels.value.unsavedChanges ?? null : null );
@@ -132,13 +133,29 @@ export default {
 
 		// Writes -----------------------------------------------------------------------------------
 
+		/**
+		 * Opens another address with the write's notices carried to the page it shows. When the
+		 * navigation throws, or this page is still the one shown afterwards (refused, or the same
+		 * instance took the new data and has shown them), nothing stays carried.
+		 */
+		async function leaveWith( notices, navigation ) {
+			carried = notices;
+			try {
+				await navigation();
+			} finally {
+				await nextTick();
+				if ( ! unmounted ) {
+					carried = null;
+				}
+			}
+		}
+
 		/** Shows a write's answer: its page with its notices, or the address it leads to. */
 		async function showAnswer( answer, options = undefined ) {
 			const notices = list( answer?.notices ).filter( ( notice ) => isObject( notice ) && typeof notice.markup === 'string' );
 			if ( typeof answer?.redirect === 'string' || typeof answer?.location === 'string' ) {
 				release( true );
-				carried = notices;
-				await follow( answer, options );
+				await leaveWith( notices, () => follow( answer, options ) );
 				return;
 			}
 			if ( isObject( answer?.page ) ) {
@@ -189,8 +206,8 @@ export default {
 				const next = Number( answer?.page?.selection?.menuId ) || 0;
 				if ( typeof answer?.redirect !== 'string' && next > 0 && router?.navigate ) {
 					// The address names the deleted menu: the next one opens in its place.
-					carried = list( answer?.notices ).filter( ( notice ) => isObject( notice ) && typeof notice.markup === 'string' );
-					await router.navigate( href( 'nav-menus.php?menu=' + next ), { replace: true } );
+					const notices = list( answer?.notices ).filter( ( notice ) => isObject( notice ) && typeof notice.markup === 'string' );
+					await leaveWith( notices, () => router.navigate( href( 'nav-menus.php?menu=' + next ), { replace: true } ) );
 				} else {
 					await showAnswer( answer, { replace: true } );
 				}
@@ -274,6 +291,7 @@ export default {
 			offerScreenOptions();
 		} );
 		onBeforeUnmount( () => {
+			unmounted = true;
 			globalThis.window?.removeEventListener?.( 'beforeunload', onBeforeUnload );
 			withdrawOptions();
 		} );
@@ -300,13 +318,13 @@ export default {
 				<a v-for="tab in data.tabs ?? []" :key="tab.key" :href="href( tab.path )" :class="[ 'nav-tab', { 'nav-tab-active': tab.current } ]" :aria-current="tab.current ? 'page' : null">{{ tab.label }}</a>
 			</nav>
 
-			<div v-if="data.supportNotice && supportShown" class="notice updated is-dismissible">
-				<p><InlineMarkup :html="data.supportNotice.markup ?? ''" /></p>
-				<button type="button" class="notice-dismiss" @click="supportShown = false"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button>
-			</div>
 			<div v-for="( message, index ) in messages" :key="index" :id="index === 0 ? 'message' : null" :class="[ 'notice', message.type === 'success' ? 'updated' : message.type === 'error' ? 'error' : message.type === 'warning' ? 'notice-warning' : 'notice-info', 'is-dismissible' ]">
 				<p><InlineMarkup :html="message.markup" /></p>
 				<button type="button" class="notice-dismiss" @click="dismiss( index )"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button>
+			</div>
+			<div v-if="data.supportNotice && supportShown" :id="messages.length === 0 ? 'message' : null" class="notice updated is-dismissible">
+				<p><InlineMarkup :html="data.supportNotice.markup ?? ''" /></p>
+				<button type="button" class="notice-dismiss" @click="supportShown = false"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button>
 			</div>
 
 			<template v-if="data.tab === 'locations'">

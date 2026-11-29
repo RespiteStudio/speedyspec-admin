@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/proxy.mjs';
+import { fileURLToPath } from 'node:url';
 
 let upstream, proxy, tmp, siteDir, last, hits = 0, sitesCalls = 0, sitesBody, sitesBodyFor = null, sitesDelay = 0;
 // The stub WordPress session route: 200 only for a cookie in `validCookies`, with the session body
@@ -689,7 +690,7 @@ test( 'X-Forwarded-For and -Proto are overwritten unless TRUST_PROXY is set', as
 // --- Unauthorized by default: the static site is gated on WordPress's login cookie. ---
 
 const UNAUTHORIZED = { code: 'admin_not_authenticated' };
-const realSiteDir = new URL( '../site', import.meta.url ).pathname;
+const realSiteDir = fileURLToPath( new URL( '../site', import.meta.url ) );
 
 const FORBIDDEN = { code: 'admin_forbidden' };
 

@@ -2,10 +2,11 @@ import { test } from './helpers/node-test-shim.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // What an anonymous visitor can load must be exactly what the sign-in and error screens need.
 
-const SITE = new URL( '../site/', import.meta.url ).pathname;
+const SITE = fileURLToPath( new URL( '../site/', import.meta.url ) );
 const PROTECTED_ENTRY = '/runtime/protected.js';
 const VENDOR = '/vendor/vue.esm-browser.prod.js';
 const read = ( file ) => fs.readFileSync( path.join( SITE, file ), 'utf8' );

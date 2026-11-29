@@ -27,12 +27,16 @@ const isObject = ( value ) => Boolean( value ) && typeof value === 'object' && !
  *   counts are stored (`POST site-health/result`) and the answer's score shown. The site-health
  *   script never loads on the page: this replaces it.
  * - the Info tab (`debug`, site-health/info.js): the sections WordPress gives, the directory sizes
- *   and the copy; its ring shows the stored score when the tab says so (`score`), as classic's
- *   getDirectorySizes() then recalculates it from the stored counts;
+ *   and the copy; when the sizes took more than 3 seconds it asks for the stored score again
+ *   (`score`), as classic's getDirectorySizes() recalculates it after its delay;
  * - any other tab: what `site_health_tab_content` printed (`tabHtml`), as classic prints it, its
  *   scripts run (kit/LegacyHtml). On the Info tab, in classic's order: what printed before core's
  *   own callback (`tabHtmlBefore`), the Info body (which core's callback prints on classic), then
- *   what printed after it (`tabHtml`). A plugin tab's ring stays loading, as classic's does.
+ *   what printed after it (`tabHtml`).
+ *
+ * On every tab but Status (Info and plugin tabs) the ring shows the stored score
+ * (`storedProgress`) as soon as the tab loads, as site-health.js calls recalculateProgression() on
+ * load when the tab has no tests; with nothing stored the ring is hidden and keeps loading.
  *
  * The body has the classes WordPress names while the page is shown, and the frame the page's
  * title (usePageChrome()). Leaving the page stops its run; coming back (Back from Info) runs the
@@ -65,11 +69,13 @@ export default {
 		} );
 		const { status, progress, label, finished, allClear } = runner;
 
-		/** Runs the Status tab's tests (again, for new data); any other tab runs none. */
+		/** Runs the Status tab's tests (again, for new data); any other tab runs none and shows the stored score. */
 		function startRun() {
 			runner.stop();
 			if ( statusTab.value ) {
 				runner.start();
+			} else if ( ! pageFailed.value ) {
+				runner.showStored();
 			}
 		}
 

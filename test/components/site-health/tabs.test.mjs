@@ -2,12 +2,13 @@
 // The Site Health tabs, as site-health.php prints them: a plugin tab shows what
 // site_health_tab_content printed (its script run) under the header, with WordPress's title; with
 // more than four tabs three are inline and the others behind the ellipsis button; an unknown tab
-// shows the header only, with the first tab's title. Neither runs a test nor scores.
+// shows the header only, with the first tab's title. Neither runs a test; the ring shows the stored
+// score, as recalculateProgression() does on load on every tab but Status.
 import { afterEach, beforeEach, expect, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
-import { MANY_TABS, loadContracts, mountSiteHealth, pluginTabData } from './data.mjs';
+import { MANY_TABS, loadContracts, mountSiteHealth, pluginTabData, scored } from './data.mjs';
 
 const bodyClass = document.body.className;
 
@@ -38,6 +39,27 @@ test( 'a plugin tab: its content after the header, its script run, its title; no
 		wrapper.find( '.site-health-progress-wrapper' ).classes( 'loading' ),
 		nav( wrapper ).find( 'a.health-check-tab.active' ).text(),
 	] ).toEqual( [ 'Fixture tab detached-fixture', 'detached-fixture', Node.DOCUMENT_POSITION_FOLLOWING, false, [ 'Site Health - Fixture' ], 0, true, 'Fixture' ] );
+} );
+
+test( 'a plugin tab: the ring shows the stored score as soon as the tab loads, spoken, and nothing is requested or stored', async () => {
+	const stored = scored( { good: 15, recommended: 4, critical: 1 } );
+	const wrapper = await mountSiteHealth( pluginTabData( { storedProgress: { ...stored, hasResults: true } } ) );
+	const ring = wrapper.find( '.site-health-progress-wrapper' );
+	expect( [
+		ring.classes(),
+		ring.find( '.site-health-progress' ).classes( 'hidden' ),
+		ring.find( 'circle#bar' ).attributes( 'style' ),
+		ring.find( '.site-health-progress-label' ).text(),
+		wrapper.record.spoken,
+		api.calls.length,
+	] ).toEqual( [
+		[ 'health-check-title-section', 'site-health-progress-wrapper', 'orange', 'hide-if-no-js' ],
+		false,
+		'stroke-dashoffset: ' + stored.progress.dashOffset + 'px;',
+		'Should be improved',
+		[ 'All site health tests have finished running. There are items that should be addressed.' ],
+		0,
+	] );
 } );
 
 test( 'many tabs: three inline, the other two behind the ellipsis button, which shows and hides them', async () => {

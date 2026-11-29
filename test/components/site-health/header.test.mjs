@@ -24,7 +24,7 @@ afterEach( () => {
 
 const flat = ( found ) => found.text().replace( /\s+/g, ' ' ).trim();
 
-test( 'header: the title section, the loading ring, the tabs, then hr.wp-header-end; the page host\'s h1 is the only one', async () => {
+test( 'header: the title section, the loading ring (hidden: a plugin tab with nothing stored), the tabs, then hr.wp-header-end; the page host\'s h1 is the only one', async () => {
 	const wrapper = await mountSiteHealth( pluginTabData( { tabHtml: null } ) );
 	const header = wrapper.find( 'div.health-check-header' );
 	const ring = header.find( 'div.health-check-title-section.site-health-progress-wrapper' );
@@ -46,7 +46,7 @@ test( 'header: the title section, the loading ring, the tabs, then hr.wp-header-
 		true,
 		0,
 		[ 'health-check-title-section', 'site-health-progress-wrapper', 'loading', 'hide-if-no-js' ],
-		[ 'site-health-progress' ],
+		[ 'site-health-progress', 'hidden' ],
 		[ [ '90', '565.48' ], [ '90', '565.48' ] ],
 		true,
 		'Results are still loading…',
@@ -73,9 +73,9 @@ test( 'header: a good score is green, labelled Good', async () => {
 	expect( [ ring.classes( 'green' ), ring.classes( 'orange' ), ring.find( 'circle#bar' ).attributes( 'style' ), flat( ring.find( '.site-health-progress-label' ) ) ] ).toEqual( [ true, false, 'stroke-dashoffset: 0px;', 'Good' ] );
 } );
 
-test( 'header: on a plugin tab the ring stays loading (Task 6 scores the Info tab)', async () => {
+test( 'header: on a plugin tab with nothing stored the ring hides and stays loading, as recalculateProgression() leaves it', async () => {
 	const wrapper = await mountSiteHealth( pluginTabData() );
-	expect( [ wrapper.find( '.site-health-progress-wrapper' ).classes( 'loading' ), api.calls.length ] ).toEqual( [ true, 0 ] );
+	expect( [ wrapper.find( '.site-health-progress-wrapper' ).classes( 'loading' ), wrapper.find( '.site-health-progress' ).classes( 'hidden' ), api.calls.length, wrapper.record.spoken ] ).toEqual( [ true, true, 0, [] ] );
 } );
 
 test( 'notice: https_updated=1 is the dismissible success notice, =0 the error notice; Dismiss removes it', async () => {

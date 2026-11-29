@@ -29,9 +29,9 @@ import { sizeCells, withSizes } from './sizes.js';
  * - The directory sizes, when WordPress shows Directories and Sizes (`info.sizes`): core's
  *   `GET wp-site-health/v1/directory-sizes`, as getDirectorySizes() asks it. After 3 seconds
  *   "please wait" is spoken; once answered (or failed) the spinner hides and, when the answer
- *   took more than 3 seconds, the stored score is shown after classic's delay (`score`). Without
- *   the section the stored score is shown at once. A failed request keeps "Loading…" in the cells
- *   and the `loading...` markers in the copy text, as classic does.
+ *   took more than 3 seconds, the stored score is shown again after classic's delay (`score`).
+ *   The page shows the stored score as soon as the tab loads, sizes or not. A failed request keeps
+ *   "Loading…" in the cells and the `loading...` markers in the copy text, as classic does.
  */
 
 export const SIZES_ROUTE = 'wp-site-health/v1/directory-sizes';
@@ -144,8 +144,6 @@ export default {
 			copied.value = false;
 			if ( props.info.sizes === true ) {
 				loadSizes( run );
-			} else {
-				emit( 'score' );
 			}
 		}
 

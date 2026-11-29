@@ -69,7 +69,8 @@ test( 'copy: the button copies the copy text with the sizes in it, shows Copied!
 	await button( wrapper ).trigger( 'click' );
 	await settle();
 	expect( written ).toEqual( [ COPY_TEXT.replace( 'wordpress_size: loading...', 'wordpress_size: 52.31 MB (54850124 bytes)' ).replace( 'uploads_size: loading...', 'uploads_size: 1.00 MB (1048576 bytes)' ).replace( 'database_size: loading...', 'database_size: 2.69 MB (2818048 bytes)' ).replace( 'total_size: loading...', 'total_size: 56.00 MB (58716748 bytes)' ) ] );
-	expect( [ copied( wrapper ).classes( 'hidden' ), wrapper.record.spoken ] ).toEqual( [ false, [ COPIED_TEXT ] ] );
+	// The stored score is spoken on load, then the copy.
+	expect( [ copied( wrapper ).classes( 'hidden' ), wrapper.record.spoken ] ).toEqual( [ false, [ 'All site health tests have finished running. Your site is looking good.', COPIED_TEXT ] ] );
 } );
 
 test( 'copy: without sizes the copy text is as WordPress gave it', async () => {

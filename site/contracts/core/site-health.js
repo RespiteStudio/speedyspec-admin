@@ -33,7 +33,10 @@
  *   wp-admin/v1/site-health/result` `{ counts }`) and the answer's `progress` and `label` are the
  *   ring's offset, `green` or `orange`, the label and, at 100, the all-clear block; its
  *   `menuCounts` go to the frame. A failed post is said in a notice and the ring keeps loading.
- *   With no test at all, `storedProgress` is shown without a post.
+ *   With no test at all, `storedProgress` is shown without a post. On every other tab (Info and
+ *   plugin tabs) `storedProgress` is shown as soon as the tab loads, as recalculateProgression()
+ *   on load (the ring hidden when nothing is stored); on Info it is shown again after classic's
+ *   delay when the directory sizes took more than 3 seconds.
  * - A core result's description and actions are inert (kit/InertHtml); a plugin's are shown as
  *   classic prints them, their scripts run (kit/LegacyHtml), as are `tabHtmlBefore` and `tabHtml`:
  *   the Info tab shows `tabHtmlBefore`, then its body, then `tabHtml`, in classic's order. A
@@ -47,6 +50,9 @@
  * the `h1`.
  *
  * Slots `before-content` and `after-content` (also slots for modules) get `{ data }`.
+ *
+ * 1.0.0: `tabHtmlBefore` was added to `data` before the contract's release (the Site Health batch's
+ * own review), so 1.0.0 includes it; a pre-release build of the branch without it is not 1.0.0.
  */
 const pageSlot = {
 	props: {

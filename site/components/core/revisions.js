@@ -10,8 +10,12 @@ import { address, diffKey, failed, fromAddress, init, isIdentical, prefetch, rec
 
 const ROUTE = 'wp-admin/v1/';
 const DIFFS = ROUTE + 'revisions/diffs';
-// Ruling R7: the classes of the diff tables core prints, the only ones kept.
-export const DIFF_CLASSES = Object.freeze( [ 'diff', 'diff-deletedline', 'diff-addedline', 'diff-context', 'diff-sub-title', 'diff-title', 'diff-split', 'content' ] );
+// Ruling R7 (amended): the classes of the diff tables core prints (wp_text_diff(),
+// WP_Text_Diff_Renderer_Table, wp_get_revision_ui_diff()'s title table), the only ones kept.
+export const DIFF_CLASSES = Object.freeze( [
+	'diff', 'diff-deletedline', 'diff-addedline', 'diff-context', 'diff-sub-title', 'diff-title', 'diff-split', 'content',
+	'screen-reader-text', 'dashicons', 'dashicons-minus', 'dashicons-plus', 'is-split-view', 'diffsplit',
+] );
 
 /** The admin stylesheet the classic screen loads (wp-admin/css/revisions.css). */
 export const stylesheets = [ 'revisions' ];
@@ -21,11 +25,11 @@ const isPlain = ( value ) => Boolean( value ) && typeof value === 'object' && ! 
 
 /**
  * Default implementation of core/revisions: Compare Revisions (wp-admin/revision.php), the
- * classic `.wrap` heading and revisions.js's interface. The body has the classes WordPress names
+ * classic `.wrap` (Go to editor) and revisions.js's interface. The body has the classes WordPress names
  * while it is shown.
  *
- * - The heading: "Compare Revisions of “<link>”" (`h1.long-header`, the post's title through
- *   kit/InertHtml in the link to its editor), then Go to editor.
+ * - The heading "Compare Revisions of “<title>”" is the page host's `h1` (`heading.title`, text);
+ *   the classic `.wrap` keeps Go to editor (the title's link to the editor is not repeated).
  * - The controls (`.revisions-controls`): Compare any two revisions (three revisions or more),
  *   Previous and Next (one handle only; disabled at the ends), the slider (revisions/slider.js)
  *   and the From and To meta (revisions/meta.js), To with its restore button.
@@ -80,14 +84,9 @@ export default {
 		const toRevision = computed( () => revisions.value[ state.value.toIndex ] ?? null );
 		const fromRevision = computed( () => ( state.value.fromIndex === null ? null : revisions.value[ state.value.fromIndex ] ?? null ) );
 
-		// The heading -------------------------------------------------------------------------------
+		// Go to editor ------------------------------------------------------------------------------
 
 		const editHref = computed( () => adminHref( text( props.data?.heading?.editPath ), where() ?? undefined ) );
-		const heading = computed( () => {
-			const title = text( props.data?.heading?.title );
-			const at = title.indexOf( '%s' );
-			return at === -1 ? { before: title, after: '', link: false } : { before: title.slice( 0, at ), after: title.slice( at + 2 ), link: true };
-		} );
 
 		// The diffs ---------------------------------------------------------------------------------
 
@@ -159,7 +158,7 @@ export default {
 
 		async function restore( revision ) {
 			const route = text( revision?.restore?.route ).replace( /^\/+/, '' );
-			if ( restoring.value || props.data?.locked === true || route === '' ) {
+			if ( restoring.value || props.data?.locked === true || revision?.current === true || route === '' ) {
 				return;
 			}
 			const at = generation;
@@ -205,7 +204,7 @@ export default {
 		} );
 
 		return {
-			pageFailed, labels, revisions, state, error, loading, identical, shownFields, restoring, toRevision, fromRevision, editHref, heading,
+			pageFailed, labels, revisions, state, error, loading, identical, shownFields, restoring, toRevision, fromRevision, editHref,
 			step, onSelect, onSelectPair, onCompareTwo, restore, text, DIFF_CLASSES,
 			locked: computed( () => props.data?.locked === true ),
 		};
@@ -213,7 +212,6 @@ export default {
 	template: `
 		<p v-if="pageFailed" class="wp-admin-revisions-failed">{{ $__( 'The Compare Revisions page could not be loaded.', 'wp-admin-site' ) }}</p>
 		<div v-else class="wrap">
-			<h1 class="long-header">{{ heading.before }}<template v-if="heading.link"><a v-if="editHref" :href="editHref"><InertHtml tag="span" :html="text( data.heading?.postTitle )" /></a><InertHtml v-else tag="span" :html="text( data.heading?.postTitle )" /></template>{{ heading.after }}</h1>
 			<a v-if="editHref" :href="editHref">{{ text( data.returnLabel ) }}</a>
 			<div :class="[ 'revisions', { 'comparing-two-revisions': state.compareTwo, loading, 'diff-error': error } ]">
 				<div class="revisions-control-frame">

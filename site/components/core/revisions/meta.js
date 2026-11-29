@@ -19,8 +19,8 @@ export function bylineParts( label ) {
  * WordPress gives its URLs; "Autosave by", "Current Revision by" or "Revision by" the author's
  * name; the time ago and the date), or "No previous revision." for a From with none. To has
  * Restore This Revision (Restore This Autosave for an autosave) when the revision has a
- * `restore` request and is not the current one; it is disabled while the post is locked or a
- * restore runs. All of it is text.
+ * `restore` request; as classic's template, it is disabled for the current revision, while the
+ * post is locked, and while a restore runs. All of it is text.
  *
  * Emits `restore( revision )`.
  */
@@ -47,7 +47,7 @@ export default {
 			const url = text( props.revision?.author?.avatar2x );
 			return url === '' ? null : url + ' 2x';
 		};
-		const restorable = () => props.type === 'to' && Boolean( props.revision?.restore?.route ) && ! props.revision?.current;
+		const restorable = () => props.type === 'to' && Boolean( props.revision?.restore?.route );
 		return { byline, avatar, avatar2x, restorable, text };
 	},
 	template: `
@@ -70,7 +70,7 @@ export default {
 						type="button"
 						class="restore-revision button button-primary button-compact"
 						:value="text( revision.autosave ? labels.restoreAutosave : labels.restoreRevision )"
-						:disabled="locked || busy"
+						:disabled="locked || busy || revision.current === true"
 						@click="$emit( 'restore', revision )"
 					/>
 				</template>

@@ -186,7 +186,7 @@ msgstr ""
 msgid "The Authorize Application request could not be loaded."
 msgstr ""
 
-#: site/components/core/revisions.js:214
+#: site/components/core/revisions.js:213
 msgid "The Compare Revisions page could not be loaded."
 msgstr ""
 

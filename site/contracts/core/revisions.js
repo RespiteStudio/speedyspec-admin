@@ -5,9 +5,9 @@
  * `data` is the page's router data (wp_admin_get_revisions()):
  *
  * - `title`, `bodyClasses`, `menuCurrent`;
- * - `heading`: `title` ("Compare Revisions of “%s”", text, `%s` the post's link), `postTitle`
- *   (escaped markup) and `editPath` (the post's edit screen, an admin path or an absolute URL);
- *   `returnLabel` ("← Go to editor", text);
+ * - `heading`: `title` ("Compare Revisions of “<title>”", text, which the page host shows as the
+ *   heading, see core/frame 1.3.0) and `editPath` (the post's edit screen, an admin path or an
+ *   absolute URL); `returnLabel` ("← Go to editor", text, the link to `editPath`);
  * - `locked`: whether another user edits the post (the restore buttons are disabled);
  * - `settings`: wp_prepare_revisions_for_js() as classic localizes it, with each revision's
  *   `restore` request (`{ method, route }`, or null) in place of its URL and its author's
@@ -28,13 +28,14 @@
  *   or `?from=<a>&to=<b>`) through the router's setAddress(), with no page read, and reselects
  *   on Back and Forward (pageState's onAddress());
  * - shows the From and To meta, and Restore This Revision (or Restore This Autosave) on To when
- *   the revision has a `restore` request and is not the current one; it posts the request and
- *   follows the answer;
+ *   the revision has a `restore` request, disabled for the current revision and while the post is
+ *   locked; it posts the request and follows the answer;
  * - shows each field's name and diff, "These revisions are identical." when no field differs,
  *   and classic's load-failure text when a diff cannot be loaded.
  *
- * `page` is the router's page. The heading's post title and each core field's diff are server
- * markup shown through kit/InertHtml (a diff keeping only the diff table's classes); a field a
+ * `page` is the router's page. The page host renders `heading.title` as the top-level heading; an
+ * implementation renders none of its own. Each core field's diff is server markup shown through
+ * kit/InertHtml (keeping only the classes of core's diff tables); a field a
  * plugin's `wp_get_revision_ui_diff` filter made (`legacy`) goes through kit/LegacyHtml (trusted
  * plugin output, its scripts run). The other texts are text.
  *

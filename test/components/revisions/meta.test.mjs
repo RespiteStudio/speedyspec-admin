@@ -32,11 +32,9 @@ afterEach( () => {
 const flat = ( found ) => found.text().replace( /\s+/g, ' ' ).trim();
 const mountMeta = ( props ) => mountPart( RevisionsMeta, { props: { type: 'to', revision: revision( 13 ), labels: labels(), locked: false, busy: false, ...props } } );
 
-test( 'heading: "Compare Revisions of “<link>”" in .wrap h1.long-header, the link to the editor, then Go to editor', async () => {
+test( 'heading: the page host draws the h1 (heading.title); the .wrap has Go to editor, then the revisions frame', async () => {
 	const wrapper = await mountRevisions();
-	const heading = wrapper.find( '.wrap h1.long-header' );
-	expect( heading.text() ).toBe( 'Compare Revisions of “Hello”' );
-	expect( heading.find( 'a' ).attributes( 'href' ) ).toBe( '/wp-admin/post.php?post=5&action=edit' );
+	expect( wrapper.find( 'h1' ).exists() ).toBe( false );
 	const back = wrapper.find( '.wrap > a' );
 	expect( [ back.text(), back.attributes( 'href' ) ] ).toEqual( [ '← Go to editor', '/wp-admin/post.php?post=5&action=edit' ] );
 	// The diff frame is inside the .wrap, after the link, as revisions.js appends it.
@@ -56,13 +54,9 @@ test( 'page from data: a failed page says so', async () => {
 	expect( wrapper.find( '.revisions' ).exists() ).toBe( false );
 } );
 
-test( 'inert: a post title with <img onerror> shows inertly in the heading; an editor link out of http(s) is no link', async () => {
-	const wrapper = await mountRevisions( revisionsData( { heading: { title: 'Compare Revisions of “%s”', postTitle: '&lt;b&gt;x&lt;/b&gt;<img src="x" onerror="window.__revisionTitleRan = 1">', editPath: 'javascript:alert(1)' } } ) );
-	const heading = wrapper.find( 'h1.long-header' );
-	expect( heading.text() ).toBe( 'Compare Revisions of “<b>x</b>”' );
-	expect( heading.find( 'img' ).exists() ? heading.find( 'img' ).attributes( 'onerror' ) : undefined ).toBeUndefined();
-	expect( heading.find( 'a' ).exists() ).toBe( false );
-	expect( globalThis.__revisionTitleRan ).toBeUndefined();
+test( 'Go to editor: an editor address out of http(s) gives no link', async () => {
+	const wrapper = await mountRevisions( revisionsData( { heading: { title: 'Compare Revisions of “Hello”', editPath: 'javascript:alert(1)' } } ) );
+	expect( wrapper.find( '.wrap > a' ).exists() ).toBe( false );
 } );
 
 test( 'meta: To has the avatar (1x and 2x), "Revision by <name>", the time ago and the date', async () => {
@@ -95,14 +89,24 @@ test( 'meta: From without a revision (the first) says "No previous revision."', 
 	expect( wrapper.find( '.author-card' ).exists() ).toBe( false );
 } );
 
-test( 'restore: Restore This Revision on To, Restore This Autosave for an autosave; none on From, for the current one, or without restore', () => {
+test( 'restore: Restore This Revision on To, Restore This Autosave for an autosave; none on From or without restore', () => {
 	const button = ( wrapper ) => wrapper.find( 'input.restore-revision' );
 	const shown = mountMeta();
 	expect( [ button( shown ).attributes( 'type' ), button( shown ).classes(), button( shown ).attributes( 'value' ), button( shown ).element.disabled ] ).toEqual( [ 'button', [ 'restore-revision', 'button', 'button-primary', 'button-compact' ], 'Restore This Revision', false ] );
 	expect( button( mountMeta( { revision: revision( 13, { autosave: true } ) } ) ).attributes( 'value' ) ).toBe( 'Restore This Autosave' );
 	expect( button( mountMeta( { type: 'from' } ) ).exists() ).toBe( false );
-	expect( button( mountMeta( { revision: revision( 14, { current: true } ) } ) ).exists() ).toBe( false );
 	expect( button( mountMeta( { revision: revision( 13, { restore: null } ) } ) ).exists() ).toBe( false );
+} );
+
+test( 'restore: disabled for the current revision, as classic\'s template, and posts nothing', async () => {
+	const current = mountMeta( { revision: revision( 14, { current: true } ) } );
+	const button = current.find( 'input.restore-revision' );
+	expect( [ button.attributes( 'value' ), button.classes(), button.element.disabled ] ).toEqual( [ 'Restore This Revision', [ 'restore-revision', 'button', 'button-primary', 'button-compact' ], true ] );
+	const page = await mountRevisions();
+	expect( page.find( '.diff-meta-to input.restore-revision' ).element.disabled ).toBe( true );
+	await page.find( '.diff-meta-to input.restore-revision' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.filter( ( call ) => call.method === 'POST' ) ).toEqual( [] );
 } );
 
 test( 'restore: disabled while the post is locked (wp_check_post_lock()) or a restore runs', () => {
@@ -110,17 +114,23 @@ test( 'restore: disabled while the post is locked (wp_check_post_lock()) or a re
 	expect( mountMeta( { busy: true } ).find( 'input.restore-revision' ).element.disabled ).toBe( true );
 } );
 
-test( 'diff: each field\'s name as an h3, then its diff with ruling R7\'s classes kept and no others', async () => {
+test( 'diff: each field\'s name as an h3, then its diff with the classes of core\'s diff tables kept and no others', async () => {
 	const wrapper = await mountRevisions();
 	const frame = wrapper.find( '.revisions-diff-frame .revisions-diff .diff' );
 	expect( frame.findAll( 'h3' ).map( ( h3 ) => h3.text() ) ).toEqual( [ 'Title', 'Content' ] );
 	const table = frame.findAll( '.wp-admin-inert-html table' )[ 1 ];
-	expect( table.classes() ).toEqual( [ 'diff' ] );
+	expect( table.classes() ).toEqual( [ 'diff', 'is-split-view' ] );
 	expect( table.find( 'tr' ).classes() ).toEqual( [ 'diff-sub-title' ] );
 	expect( table.find( 'td.diff-deletedline' ).text() ).toContain( 'Content 13' );
 	expect( table.find( 'td.diff-addedline' ).text() ).toContain( 'Content 14' );
-	expect( frame.findAll( '.wp-admin-inert-html col' ).map( ( col ) => col.classes() ) ).toEqual( [ [ 'content' ], [ 'content' ], [ 'content' ] ] );
-	expect( table.find( '.dashicons' ).exists() ).toBe( false );
+	// diffsplit kept; left, middle and right are not core's diff classes the stylesheet needs.
+	expect( frame.findAll( '.wp-admin-inert-html col' ).map( ( col ) => col.classes() ) ).toEqual( [ [ 'content', 'diffsplit' ], [ 'content', 'diffsplit' ], [ 'content', 'diffsplit' ] ] );
+	// The screen-reader prefixes stay hidden text, the icons keep their classes.
+	const deleted = table.find( 'td.diff-deletedline .screen-reader-text' );
+	expect( [ deleted.element.textContent, deleted.classes() ] ).toEqual( [ 'Deleted: ', [ 'screen-reader-text' ] ] );
+	expect( table.find( 'td.diff-addedline .screen-reader-text' ).element.textContent ).toBe( 'Added: ' );
+	expect( table.find( 'td.diff-deletedline span.dashicons' ).classes() ).toEqual( [ 'dashicons', 'dashicons-minus' ] );
+	expect( table.find( 'td.diff-addedline span.dashicons' ).classes() ).toEqual( [ 'dashicons', 'dashicons-plus' ] );
 	expect( wrapper.find( '.revisions-identical' ).exists() ).toBe( false );
 } );
 

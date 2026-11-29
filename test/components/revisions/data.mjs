@@ -49,12 +49,12 @@ export const revision = ( id, over = {} ) => ( {
 	...over,
 } );
 
-/** The revisions 11 to 14, oldest first; 14 is the current one (no restore). */
+/** The revisions 11 to 14, oldest first; 14 is the current one (its restore button is disabled). */
 export const revisionData = () => [
 	revision( 11 ),
 	revision( 12 ),
 	revision( 13 ),
-	revision( 14, { current: true, restore: null } ),
+	revision( 14, { current: true } ),
 ];
 
 /** A changed field's diff, as wp_text_diff() prints it. */
@@ -94,7 +94,7 @@ export const revisionsData = ( over = {} ) => ( {
 	title: 'Revisions',
 	bodyClasses: [ 'revision-php' ],
 	menuCurrent: 'edit.php',
-	heading: { title: 'Compare Revisions of “%s”', postTitle: 'Hello', editPath: 'post.php?post=5&action=edit' },
+	heading: { title: 'Compare Revisions of “Hello”', editPath: 'post.php?post=5&action=edit' },
 	returnLabel: '← Go to editor',
 	locked: false,
 	settings: settings(),

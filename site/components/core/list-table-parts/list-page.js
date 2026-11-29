@@ -7,7 +7,7 @@ import { adminHref } from '../dashboard-parts/links.js';
 import { preferencesRoute } from '../meta-box-holder.js';
 import { ANSWER_TIMEOUT, orderedAnswers } from './ordered-answers.js';
 import { hiddenColumns } from './list-form.js';
-import { usePageActions } from './page-chrome.js';
+import { contextRoute, usePageActions } from './page-chrome.js';
 
 /*
  * What the classic list pages (Comments, Posts, Media) share around their table: how a failure
@@ -41,11 +41,13 @@ export const hiddenKeysOf = ( data ) => list( data?.columns ).filter( ( column )
  *        says (Strategy). Default: WordPress's message, else the fallback. The Taxonomies, Link
  *        Manager and Users pages give page-chrome.js's failureText(), which also says when
  *        WordPress cannot be reached.
+ * @param {'site'|'network'|'user'} [options.context] The admin context of the page: the preferences are saved in it (contextRoute()), so
+ *        WordPress answers where the list goes next in that admin. Default `site`.
  * @param {boolean} [options.focusFailures] Whether a failure's page notice takes the focus, as on
  *        the Users and Profile pages (page-chrome.js usePageActions()). Default false.
  * @return {object} See the returned names.
  */
-export function useListPage( props, { screenId, pathname, bodyClasses = () => [], blocked = () => false, onAnswer = () => {}, failureText = null, focusFailures = false } ) {
+export function useListPage( props, { screenId, pathname, bodyClasses = () => [], blocked = () => false, onAnswer = () => {}, failureText = null, focusFailures = false, context = 'site' } ) {
 	const broken = () => __( 'An error occurred while processing your request. Please try again later.', 'default' );
 	// The API's message is text: shown as it is, never decoded again.
 	const errorText = ( error, fallback = broken() ) => ( failureText ? failureText( error, fallback ) : ( typeof error?.message === 'string' && error.message !== '' ? error.message : fallback ) );
@@ -122,7 +124,7 @@ export function useListPage( props, { screenId, pathname, bodyClasses = () => []
 		hiddenKeys.value = hiddenColumns( hiddenKeys.value, value.key, value.hidden === true );
 		offerScreenOptions();
 		try {
-			await api.post( preferencesRoute( screenId() ), { columnsHidden: [ ...hiddenKeys.value ] } );
+			await api.post( contextRoute( preferencesRoute( screenId() ), context ), { columnsHidden: [ ...hiddenKeys.value ] } );
 		} catch ( error ) {
 			failed( error, 'Could not save the hidden columns:' );
 		}
@@ -144,7 +146,7 @@ export function useListPage( props, { screenId, pathname, bodyClasses = () => []
 		body.referer = String( props.page?.path ?? '' );
 		let answer;
 		try {
-			answer = await api.post( preferencesRoute( screenId() ), body );
+			answer = await api.post( contextRoute( preferencesRoute( screenId() ), context ), body );
 		} catch ( error ) {
 			// Not saved: the list is not read again with the old values.
 			failed( error, 'Could not save the screen options:' );

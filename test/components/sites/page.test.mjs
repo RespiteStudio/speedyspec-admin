@@ -131,7 +131,7 @@ test( 'screen options: the per page is offered for screen sites-network and Appl
 	expect( offered.pagination ).toEqual( { option: 'sites_network_per_page', value: 20, label: 'Number of items per page:' } );
 	await offered.onApply( { perPage: 2 } );
 	await settle();
-	expect( api.calls ).toEqual( [ { method: 'POST', route: 'wp-admin/v1/screen-preferences/sites-network', payload: { perPage: 2, referer: 'network/sites.php' } } ] );
+	expect( api.calls ).toEqual( [ { method: 'POST', route: 'wp-admin/v1/screen-preferences/sites-network?context=network', payload: { perPage: 2, referer: 'network/sites.php' } } ] );
 	expect( record.followed ).toEqual( [ { redirect: 'network/sites.php', location: null } ] );
 } );
 

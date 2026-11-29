@@ -97,6 +97,7 @@ export default {
 		const { sendAndFollow, navigate, bulkError, columns } = useListPage( props, {
 			screenId: () => 'sites-network',
 			pathname: '/wp-admin/network/sites.php',
+			context: 'network',
 			blocked: () => pageFailed.value || Boolean( refusal.value ),
 			onAnswer: ( answer ) => emit( 'saved', answer ),
 			failureText,

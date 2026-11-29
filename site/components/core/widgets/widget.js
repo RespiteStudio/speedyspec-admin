@@ -1,6 +1,6 @@
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
-import LegacyHtml, { FILLED_EVENT, SCREEN_ASSETS } from '../../../kit/LegacyHtml.js';
+import { FILLED_EVENT, SCREEN_ASSETS, activate } from '../../../kit/LegacyHtml.js';
 import { adminHref } from '../dashboard-parts/links.js';
 import PluginNote from '../list-table-parts/plugin-note.js';
 import { __ } from '../../../runtime/text.js';
@@ -9,7 +9,7 @@ import { __ } from '../../../runtime/text.js';
  * A widget (`div.widget`), as wp_widget_control() prints it and widgets.js runs it: the top with
  * the toggle (its "Edit widget: %s" and "Add widget: %s" texts), the no-JS edit link and the
  * title (the name and the title badge, `: <title>`); the inside, a form with `.widget-content`
- * (the control's output, kit/LegacyHtml with its scripts, or "There are no options for this
+ * (the control's output with its scripts, filled as kit/LegacyHtml fills, or "There are no options for this
  * widget."), the seven hidden fields plugins read (`widget-id`, `id_base`, `widget-width`,
  * `widget-height`, `widget_number`, `multi_number`, `add_new`) and Delete, Done and Save; and the
  * description (InlineMarkup). A widget this screen does not save (an old-style one) shows the
@@ -26,7 +26,7 @@ import { __ } from '../../../runtime/text.js';
  *   triggered through jQuery with the widget, when the page asked for it (`entry.announce`).
  *   A widget whose form holds `p.widget-error` opens with its first fill.
  * - The first opening starts the core widget scripts' controls (startCoreWidgetControls()), once
- *   the screen's scripts have loaded.
+ *   the screen's scripts have loaded and the page's footer has run.
  *
  * The page opens a widget by counting up `entry.openRequest`.
  *
@@ -45,6 +45,16 @@ export function triggerWidgetEvent( type, element ) {
 }
 
 const WIDE = 250;
+
+/*
+ * The nodes of each widget's form that are not the page's own: `.widget-content` (the control's
+ * output) and what scripts put beside it (the Text, Custom HTML and media widgets' fields), per
+ * entry and not reactive. A widget moved to another sidebar is a new element: these nodes go
+ * with it, as jQuery UI's sortable moves the widget's node, so that its unsaved edits, its core
+ * controls and what plugins bound inside its form stay. Each entry's record: `content` (the
+ * element), `html` (what fills it), `nodes` (set aside while no element holds them), `ticket`.
+ */
+const kept = new WeakMap();
 
 // The core widget scripts whose controls start when a widget is first opened (text.js,
 // custom-html.js, media.js: `wp.textWidgets`, `wp.customHtmlWidgets`, `wp.mediaWidgets`).
@@ -82,7 +92,7 @@ export function startCoreWidgetControls( element ) {
 
 export default {
 	name: 'WidgetsWidget',
-	components: { InlineMarkup, LegacyHtml, PluginNote },
+	components: { InlineMarkup, PluginNote },
 	props: {
 		entry: { type: Object, required: true },
 		labels: { type: Object, required: true },
@@ -103,6 +113,8 @@ export default {
 		let started = false; // The core widget scripts were asked to start this element's controls.
 		// The screen's scripts (the core widget scripts among them), loaded by the page host.
 		const screenAssets = inject( SCREEN_ASSETS, null );
+		// The page's footer (the editor settings, the templates), which the core widget scripts read.
+		const footer = inject( 'wpAdminWidgetsFooter', null );
 
 		const title = computed( () => String( props.entry.name ?? '' ) );
 		const badge = computed( () => ( typeof props.entry.title === 'string' && props.entry.title !== '' ? ': ' + props.entry.title : '' ) );
@@ -124,6 +136,8 @@ export default {
 		 * a comment that names the fill makes the same form fill again, so that its scripts run
 		 * and `widget-updated` follows each save, as classic.
 		 */
+		const inside = ref( null );
+		const contentEnd = ref( null ); // Where the kept nodes end: the page's own fields follow.
 		const contentHtml = computed( () => String( props.entry.formHtml ?? '' ) + ( props.entry.fills > 0 ? '<!--wp-admin-widget-fill-' + props.entry.fills + '-->' : '' ) );
 
 		const editHref = computed( () => {
@@ -166,8 +180,16 @@ export default {
 			entry.initialized = true;
 			if ( ! started ) {
 				started = true;
+				// Their own first-click start (bound on document ready) would run before the page's
+				// footer has: the page starts them itself, below. This click reaches it after this handler.
+				const jQuery = globalThis.jQuery;
+				if ( typeof jQuery === 'function' && root.value ) {
+					jQuery( root.value )?.off?.( 'click.toggle-widget-expanded' );
+				}
 				// Once the screen's scripts are in: a widget may be opened before they load.
-				Promise.resolve( screenAssets?.ready?.() ).catch( () => {} ).then( () => startCoreWidgetControls( root.value ) );
+				Promise.resolve( screenAssets?.ready?.() ).catch( () => {} )
+					.then( () => footer?.ready?.() ).catch( () => {} )
+					.then( () => startCoreWidgetControls( root.value ) );
 			}
 			if ( entry.open ) {
 				entry.open = false;
@@ -215,8 +237,115 @@ export default {
 			}
 		}, { flush: 'post' } );
 
+		/*
+		 * Fills the content as kit/LegacyHtml does: the HTML set, then, once the screen's assets
+		 * are in, its scripts run and the fill is announced (`FILLED_EVENT`, which onFilled() hears).
+		 */
+		async function fill( record, html ) {
+			const mine = ++record.ticket;
+			record.html = html;
+			record.content.innerHTML = html;
+			await Promise.resolve( screenAssets?.ready?.() ).catch( () => {} );
+			if ( mine === record.ticket ) {
+				await activate( record.content );
+			}
+		}
+
+		// Puts the entry's kept nodes in this element's form, or makes and fills its content.
+		function attachContent() {
+			const end = contentEnd.value;
+			const holder = form.value;
+			if ( ! end || ! holder || typeof entry.formHtml !== 'string' ) {
+				return;
+			}
+			const key = toRaw( props.entry );
+			let record = kept.get( key );
+			if ( record ) {
+				for ( const node of record.nodes ) {
+					holder.insertBefore( node, end );
+				}
+				record.nodes = [];
+				if ( record.html !== contentHtml.value ) {
+					fill( record, contentHtml.value );
+				}
+				return;
+			}
+			const content = globalThis.document.createElement( 'div' );
+			content.className = 'widget-content wp-admin-legacy-html';
+			holder.insertBefore( content, end );
+			record = { content, html: null, nodes: [], ticket: 0 };
+			kept.set( key, record );
+			fill( record, contentHtml.value );
+		}
+
+		// Sets the kept nodes aside when the element goes (a move re-creates it).
+		function detachContent() {
+			const end = contentEnd.value;
+			const holder = form.value;
+			const record = kept.get( toRaw( props.entry ) );
+			if ( ! end || ! holder || ! record ) {
+				return;
+			}
+			const nodes = [];
+			for ( let node = holder.firstChild; node && node !== end; node = node.nextSibling ) {
+				nodes.push( node );
+			}
+			for ( const node of nodes ) {
+				node.remove();
+			}
+			record.nodes = nodes;
+		}
+
+		watch( contentHtml, ( html ) => {
+			const record = kept.get( toRaw( props.entry ) );
+			if ( record && record.html !== html && record.content.isConnected ) {
+				fill( record, html );
+			}
+		} );
+		watch( contentEnd, ( end, old ) => {
+			if ( end && ! old ) {
+				attachContent();
+			}
+		}, { flush: 'post' } );
+
+		// The Save button's own click listeners run first (text.js syncs its editor there), as
+		// widgets.js handles the click delegated from the sidebars.
+		function onClick( event ) {
+			if ( props.template || ! event.target?.closest?.( '.widget-control-save' ) ) {
+				return;
+			}
+			event.preventDefault();
+			emit( 'save', form.value );
+		}
+
+		/*
+		 * The core widget scripts trigger `change` on their sync fields through jQuery, which
+		 * reaches only jQuery's handlers (widgets.js listens with jQuery): once the screen's
+		 * scripts are in, the inside listens through jQuery too.
+		 */
+		let unbindJQuery = () => {};
+		function bindJQuery() {
+			const jQuery = globalThis.jQuery;
+			const element = inside.value;
+			if ( props.template || typeof jQuery !== 'function' || ! element ) {
+				return;
+			}
+			const found = jQuery( element );
+			if ( typeof found?.on !== 'function' ) {
+				return;
+			}
+			found.on( 'input.wpAdminWidgets change.wpAdminWidgets', edited );
+			unbindJQuery = () => found.off?.( '.wpAdminWidgets' );
+		}
+
 		onMounted( async () => {
 			root.value?.addEventListener?.( FILLED_EVENT, onFilled );
+			attachContent();
+			Promise.resolve( screenAssets?.ready?.() ).catch( () => {} ).then( () => {
+				if ( root.value ) {
+					bindJQuery();
+				}
+			} );
 			// A widget without a control has no fill: it is announced once it is in the document.
 			if ( ! props.template && typeof entry.formHtml !== 'string' && typeof entry.announce === 'string' ) {
 				await nextTick();
@@ -225,7 +354,11 @@ export default {
 				triggerWidgetEvent( type, root.value );
 			}
 		} );
-		onBeforeUnmount( () => root.value?.removeEventListener?.( FILLED_EVENT, onFilled ) );
+		onBeforeUnmount( () => {
+			root.value?.removeEventListener?.( FILLED_EVENT, onFilled );
+			unbindJQuery();
+			detachContent();
+		} );
 
 		const style = computed( () => {
 			if ( props.lifted || ( props.template && props.entry.hidden === true ) ) {
@@ -235,12 +368,12 @@ export default {
 		} );
 
 		return {
-			root, form, toggleButton, contentHtml, title, badge, saved, saveText, say, idFormat, widgetNumber, multiNumber, addNew, size, editHref, style,
+			root, form, inside, toggleButton, contentEnd, onClick, title, badge, saved, saveText, say, idFormat, widgetNumber, multiNumber, addNew, size, editHref, style,
 			toggle, close, edited, save: () => emit( 'save', form.value ),
 		};
 	},
 	template: `
-		<div ref="root" :id="entry.domId" :class="[ 'widget', { open: entry.open && ! template, 'widget-dirty': entry.dirty && ! template, 'widget-in-question': inQuestion } ]" :style="style" :data-widget-id="entry.id">
+		<div ref="root" @click="onClick" :id="entry.domId" :class="[ 'widget', { open: entry.open && ! template, 'widget-dirty': entry.dirty && ! template, 'widget-in-question': inQuestion } ]" :style="style" :data-widget-id="entry.id">
 			<div class="widget-top" @click="toggle">
 				<div class="widget-title-action">
 					<button ref="toggleButton" type="button" class="widget-action hide-if-no-js" :aria-expanded="( template ? inQuestion : entry.open ) ? 'true' : 'false'">
@@ -257,9 +390,9 @@ export default {
 				<div class="widget-title"><h3>{{ title }}<span class="in-widget-title">{{ badge }}</span></h3></div>
 			</div>
 
-			<div class="widget-inside" :style="{ display: entry.open && ! template ? 'block' : 'none' }" @input="edited" @change="edited">
+			<div ref="inside" class="widget-inside" :style="{ display: entry.open && ! template ? 'block' : 'none' }" @input="edited" @change="edited">
 				<form ref="form" method="post" @submit.prevent="save">
-					<LegacyHtml v-if="typeof entry.formHtml === 'string'" class="widget-content" :html="contentHtml" />
+					<span v-if="typeof entry.formHtml === 'string'" ref="contentEnd" class="wp-admin-widget-content-end" hidden></span>
 					<div v-else class="widget-content"><p>{{ labels.noOptions }}</p></div>
 					<PluginNote v-if="entry.savable === false && typeof entry.formHtml === 'string' && ! entry.noForm" />
 					<input type="hidden" name="widget-id" class="widget-id" :value="idFormat" />
@@ -278,7 +411,7 @@ export default {
 							</span>
 						</div>
 						<div :class="[ 'alignright', { 'widget-control-noform': entry.noForm } ]">
-							<input v-if="entry.savable !== false" type="submit" name="savewidget" :id="'widget-' + idFormat + '-savewidget'" class="button button-primary widget-control-save right" :value="saveText" :disabled="saved" @click.prevent="save" />
+							<input v-if="entry.savable !== false" type="submit" name="savewidget" :id="'widget-' + idFormat + '-savewidget'" class="button button-primary widget-control-save right" :value="saveText" :disabled="saved" />
 							<span :class="[ 'spinner', { 'is-active': entry.busy === true } ]"></span>
 						</div>
 					</div>

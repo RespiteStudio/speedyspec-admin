@@ -321,3 +321,88 @@ test( 'core widget scripts: a widget opened before the screen\'s scripts are in 
 		delete window.wp;
 	}
 } );
+
+test( 'save: the Save click\'s own listeners run first (a core widget script syncs its fields there), then the form is posted', async () => {
+	api.respondWith( async () => ( { widget: { ...sidebarWidget( 'search', 2 ), title: 'Synced' } } ) );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'search-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const input = widget.find( 'input[name="widget-search[2][title]"]' );
+	input.element.value = 'Typed';
+	await input.trigger( 'input' );
+	// As text.js binds on [name=savewidget]: it writes the editor's content into the form on click.
+	widget.find( '.widget-control-save' ).element.addEventListener( 'click', () => {
+		input.element.value = 'Synced';
+	} );
+	await widget.find( '.widget-control-save' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.map( ( call ) => call.payload.fields.find( ( [ name ] ) => name === 'widget-search[2][title]' ) ) ).toEqual( [ [ 'widget-search[2][title]', 'Synced' ] ] );
+} );
+
+test( 'dirty: a change a script triggers through jQuery (the Text widget\'s editor syncing its fields) marks the widget, as widgets.js hears it', async () => {
+	const bound = [];
+	const jQuery = ( target ) => ( {
+		target,
+		on: ( events, handler ) => bound.push( [ target, events, handler ] ),
+		off: () => {},
+		trigger: () => {},
+		triggerHandler: () => {},
+	} );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	const wrapper = await mountWidgets();
+	await settle();
+	const widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const before = [ widget.classes( 'widget-dirty' ), widget.find( '.widget-control-save' ).element.disabled ];
+	// jQuery's trigger( 'change' ) on a sync field calls the jQuery handlers of its ancestors only.
+	const sync = widget.find( 'input[name="widget-text[2][title]"]' ).element;
+	for ( const [ target, events, handler ] of bound ) {
+		if ( target?.contains?.( sync ) && / ?change\b/.test( events ) ) {
+			handler( { type: 'change', target: sync } );
+		}
+	}
+	await settle();
+	expect( [ before, widget.classes( 'widget-dirty' ), widget.find( '.widget-control-save' ).element.disabled ] ).toEqual( [ [ false, true ], true, false ] );
+} );
+
+test( 'core widget scripts: their controls start once the screen\'s footer (the editor settings, the templates) has run', async () => {
+	const seen = [];
+	const jQuery = ( target ) => ( { target, trigger: () => {}, triggerHandler: () => {}, on: () => {}, off: () => {} } );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	window.wp = { textWidgets: { widgetControls: {}, handleWidgetAdded: () => seen.push( window.__footerRan ?? 0 ) } };
+	const { SCREEN_ASSETS } = await import( '../../../site/kit/LegacyHtml.js' );
+	let ready = null;
+	const assets = new Promise( ( resolve ) => {
+		ready = resolve;
+	} );
+	try {
+		const mounted = await mountWidgets( widgetsData( { footerHtml: '<script>window.__footerRan = 1;</script>' } ), undefined, { [ SCREEN_ASSETS ]: { ready: () => assets } } );
+		await widgetOf( mounted, 'text-2' ).find( '.widget-top' ).trigger( 'click' );
+		ready();
+		await settle();
+		expect( seen ).toEqual( [ 1 ] );
+	} finally {
+		delete window.wp;
+		delete window.__footerRan;
+	}
+} );
+
+test( 'core widget scripts: the first opening takes their own first-click start off the widget, so that the page starts them after the footer', async () => {
+	const offs = [];
+	const jQuery = ( target ) => ( { target, trigger: () => {}, triggerHandler: () => {}, on: () => {}, off: ( events ) => offs.push( [ target?.getAttribute?.( 'data-widget-id' ) ?? null, events ] ) } );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	expect( offs.filter( ( [ , events ] ) => events === 'click.toggle-widget-expanded' ) ).toEqual( [ [ 'text-2', 'click.toggle-widget-expanded' ] ] );
+} );

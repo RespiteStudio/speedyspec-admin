@@ -438,3 +438,55 @@ test( 'drag: an available widget dragged closes the chooser', async () => {
 	await settle();
 	expect( during ).toBe( false );
 } );
+
+test( 'drag: a widget moved to another sidebar keeps its content node, what scripts put beside it and its unsaved edits; Save then posts the edit', async () => {
+	boxes( BOXES );
+	api.respondWith( async () => ( { sidebars: {} } ) );
+	const wrapper = await mountWidgets();
+	let widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const content = widget.find( '.widget-content' ).element;
+	// What a core widget script adds beside the content (the Text widget's fields).
+	const fields = document.createElement( 'div' );
+	fields.className = 'text-widget-fields';
+	content.before( fields );
+	const input = content.querySelector( 'input[name="widget-text[2][title]"]' );
+	input.value = 'Edited, not saved';
+	input.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+	await settle();
+	await dragTo( titleOf( widget ), [ [ 100, 490 ], [ 100, 495 ] ] );
+	widget = widgetOf( wrapper, 'text-2' );
+	const moved = [
+		shownIn( wrapper, 'wp_inactive_widgets' ),
+		widget.find( '.widget-content' ).element === content,
+		widget.find( '.widget-inside > form > .text-widget-fields' ).element === fields,
+		widget.find( 'input[name="widget-text[2][title]"]' ).element.value,
+		widget.classes( 'widget-dirty' ),
+	];
+	api.respondWith( async () => ( { widget: { ...sidebarWidget( 'text', 2 ), title: 'Edited, not saved' } } ) );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	await widget.find( '.widget-control-save' ).trigger( 'click' );
+	await settle();
+	const saved = api.calls.at( -1 );
+	expect( [ moved, saved.route, saved.payload.fields.find( ( [ name ] ) => name === 'widget-text[2][title]' ) ] ).toEqual( [
+		[ [ 'text-3', 'text-2' ], true, true, 'Edited, not saved', true ],
+		'wp-admin/v1/widgets/text-2',
+		[ 'widget-text[2][title]', 'Edited, not saved' ],
+	] );
+} );
+
+test( 'drag: an open widget closes when its drag starts, as the sortable\'s start does', async () => {
+	boxes( BOXES );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'search-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const open = widget.classes( 'open' );
+	const handle = titleOf( widget );
+	fire( handle, 'pointerdown', 305, 55 );
+	fire( document, 'pointermove', 400, 140 );
+	await settle();
+	const during = [ widget.classes( 'open' ), widget.find( '.widget-top button.widget-action' ).attributes( 'aria-expanded' ) ];
+	fire( document, 'pointerup', 900, 900 );
+	await settle();
+	expect( [ open, during, widget.classes( 'open' ) ] ).toEqual( [ true, [ false, 'false' ], false ] );
+} );

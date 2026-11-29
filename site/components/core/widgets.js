@@ -1,8 +1,8 @@
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue';
 import api from '@wp-admin/api';
 import { __ } from '../../runtime/text.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
-import LegacyHtml from '../../kit/LegacyHtml.js';
+import LegacyHtml, { FILLED_EVENT } from '../../kit/LegacyHtml.js';
 import { adminHref } from './dashboard-parts/links.js';
 import { usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 import { add, layoutOf, move, remove, sameLayout, sidebarOf, templateHtml, serializeForm } from './widgets/layout.js';
@@ -97,6 +97,23 @@ export default {
 		const availableClosed = ref( false );
 		const chooser = reactive( { forId: null } );
 		const busySidebar = ref( null );
+
+		/*
+		 * The screen's footer (`footerHtml`: the editor settings and the core widgets' templates,
+		 * as admin-footer.php prints them before the scripts start the widgets) has run once its
+		 * fill is announced. The widgets start the core widget scripts' controls after it
+		 * (widgets/widget.js, `wpAdminWidgetsFooter`).
+		 */
+		let footerDone = () => {};
+		const footerReady = new Promise( ( resolve ) => {
+			footerDone = resolve;
+		} );
+		provide( 'wpAdminWidgetsFooter', { ready: () => footerReady } );
+		const onFooterFilled = ( event ) => {
+			if ( event?.target?.classList?.contains?.( 'wp-admin-widgets-footer' ) ) {
+				footerDone();
+			}
+		};
 
 		const leaveText = () => __( 'The changes you made will be lost if you navigate away from this page.', 'default' );
 		const dirty = useDirtyWidgets( { pageState, message: leaveText, reveal } );
@@ -478,6 +495,10 @@ export default {
 			if ( active && drag.state.source?.from === 'available' && chooser.forId !== null ) {
 				chooser.forId = null;
 			}
+			// A widget dragged from a sidebar closes, as the sortable's start does.
+			if ( active && drag.state.source?.from === 'sidebar' && widgets[ drag.state.source.id ] ) {
+				widgets[ drag.state.source.id ].open = false;
+			}
 		} );
 
 		const dragged = computed( () => {
@@ -511,9 +532,15 @@ export default {
 
 		onMounted( () => {
 			globalThis.window?.addEventListener?.( 'beforeunload', dirty.onBeforeUnload );
+			globalThis.document?.addEventListener?.( FILLED_EVENT, onFooterFilled );
+			if ( typeof data.value.footerHtml !== 'string' ) {
+				footerDone();
+			}
 		} );
 		onBeforeUnmount( () => {
 			globalThis.window?.removeEventListener?.( 'beforeunload', dirty.onBeforeUnload );
+			globalThis.document?.removeEventListener?.( FILLED_EVENT, onFooterFilled );
+			footerDone();
 			pageState?.setDirty?.( false );
 			pageState?.setLeaveWarning?.( null );
 		} );

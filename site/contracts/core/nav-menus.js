@@ -34,6 +34,16 @@
  * - `metaBoxes` (the Add menu items boxes, in order: `{ id, title, kind, open, hidden, panel |
  *   html }`), `locationsTable` (on the Locations tab: `{ intro, rows, afterHtml }`): see
  *   wp_admin_get_nav_menus_page(); shown by the left column and the Locations tab.
+ * - A box's `panel` (also the answer of `GET nav-menus/meta-box`, see
+ *   wp_admin_nav_menu_meta_box_panel()): `{ box, kind ('post_type' or 'taxonomy'), tabs: [ { key,
+ *   label, region } ], current, items, pagination (null, or `{ current, total }`), specials: [ {
+ *   objectId, kind ('front', 'home', 'posts', 'privacy', 'archive') } ], message ("No items." or
+ *   "No results found.", or null) }`. Each of its `items`, in the checklist walker's order: `{
+ *   key, objectId, object, parentId, type, title, url, target, attrTitle, classes, xfn, label,
+ *   postStates, addToTop, depth }`: `key` the checkbox's `menu-item[<key>]` index (the object ID,
+ *   or a negative placeholder for a special such as Home or an archive), `label` and `postStates`
+ *   (`[ text ]`, a page's states such as "Front Page") text, `addToTop` true for Home and the
+ *   front page (Add to Menu puts them first), `depth` the checklist's nesting.
  * - `screenOptions` (`{ boxes: [ { id, label, hidden } ], columns: [ { key, label, hidden } ],
  *   columnsLegend, show }`), `labels` (the texts of the screen and of nav-menu.js, keyed) and
  *   `limits` (`{ depthStep, maxDepth }`).

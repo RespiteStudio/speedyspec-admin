@@ -269,3 +269,16 @@ test( 'added items (Task 6\'s boxes): appended, menu-item-added triggered with t
 	await settle();
 	expect( [ shownItems( wrapper ).map( ( [ id ] ) => id ), seen, wrapper.record.spoken ] ).toEqual( [ [ 11, 12, 13, 14, 41 ], [ [ 'menu-item-added', [ 'menu-item-41' ] ] ], [ LABELS.itemAdded ] ] );
 } );
+
+test( 'after a save shows the answer\'s page, the edit link, the live title and Cancel act on the item shown', async () => {
+	api.respondWith( async () => ( { notices: [ { type: 'success', markup: '<strong>Main</strong> has been updated.' } ], page: menusData() } ) );
+	const wrapper = await mountMenus();
+	await clickSave( wrapper );
+	await settle();
+	await openItem( wrapper, 14 );
+	const opened = itemOf( wrapper, 14 ).classes( 'menu-item-edit-active' );
+	await wrapper.find( '#edit-menu-item-title-14' ).setValue( 'News' );
+	const title = itemOf( wrapper, 14 ).find( '.menu-item-title' ).text();
+	await wrapper.find( '#cancel-14' ).trigger( 'click' );
+	expect( [ opened, title, itemOf( wrapper, 14 ).classes( 'menu-item-edit-active' ), itemOf( wrapper, 14 ).find( '.menu-item-title' ).text() ] ).toEqual( [ true, 'News', false, 'Blog' ] );
+} );

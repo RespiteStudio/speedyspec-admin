@@ -44,9 +44,9 @@ export default {
 	},
 	emits: [ 'remove', 'check', 'change', 'key', 'move', 'parent', 'order' ],
 	setup( props, { emit } ) {
-		const entry = props.entry;
-
+		// The editor's item now: a save that shows the answer's page gives this part a new one.
 		function toggle() {
+			const entry = props.entry;
 			if ( ! entry.open && entry.snapshot === null ) {
 				entry.snapshot = fieldsOf( entry );
 			}
@@ -54,12 +54,14 @@ export default {
 		}
 
 		function retitle() {
+			const entry = props.entry;
 			const title = typeof entry.title === 'string' ? entry.title : '';
 			entry.noTitle = title === '';
 			entry.shown = title === '' ? props.labels.noLabel ?? '' : title;
 		}
 
 		function cancel() {
+			const entry = props.entry;
 			if ( entry.snapshot ) {
 				Object.assign( entry, entry.snapshot );
 				entry.shown = entry.snapshot.title;
@@ -67,7 +69,7 @@ export default {
 			entry.open = false;
 		}
 
-		const editHref = () => adminHref( 'nav-menus.php?edit-menu-item=' + entry.id ) + '#menu-item-settings-' + entry.id;
+		const editHref = () => adminHref( 'nav-menus.php?edit-menu-item=' + props.entry.id ) + '#menu-item-settings-' + props.entry.id;
 
 		return { toggle, retitle, cancel, editHref, check: ( event ) => emit( 'check', event.target.checked ) };
 	},

@@ -250,6 +250,10 @@ msgstr ""
 msgid "The users could not be loaded."
 msgstr ""
 
+#: site/components/core/widgets.js:480
+msgid "The widgets could not be loaded."
+msgstr ""
+
 #: site/components/core/options-general.js:144
 #: site/components/core/options-general.js:149
 msgid "This address is set in the site configuration file and cannot be changed here."

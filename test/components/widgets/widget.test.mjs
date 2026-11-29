@@ -1,0 +1,233 @@
+/** @jest-environment jsdom */
+// A widget of a sidebar (W5, W7, W11, W12, W15): wp_widget_control()'s chrome with its classes and
+// hidden fields, the form through LegacyHtml with its scripts, the title badge, opening and
+// closing, Save with its answer (the fresh form, "Saved", widget-updated), Delete (a single widget
+// shown again among the available ones), an old-style widget's note and no Save, a widget with no
+// form, a form with an error opening on load, and the failed answers.
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import * as api from '../../helpers/api-stub.mjs';
+import { resetContracts } from '../../helpers/contracts-table.mjs';
+import { contracts } from '../../helpers/contracts-instance-stub.mjs';
+import { apiError, availableOf, loadContracts, mountWidgets, recordJQuery, settle, shownIn, sidebar, sidebarWidget, widgetOf, widgetsData } from './data.mjs';
+
+beforeEach( async () => {
+	jest.spyOn( console, 'warn' ).mockImplementation( () => {} );
+	api.reset();
+	contracts.configure( { replacements: {}, slots: {} } );
+	await loadContracts();
+} );
+afterEach( () => {
+	delete window.jQuery;
+	delete window.__ran;
+	delete window.__fixtureForm;
+	jest.restoreAllMocks();
+	resetContracts();
+} );
+
+const withWidgets = ( widgets, over = {} ) => widgetsData( { sidebars: [ widgetsData().sidebars[ 0 ], sidebar( 'sidebar-1', { name: 'Footer', open: true, widgets } ) ], ...over } );
+
+test( 'chrome: the classic ids, classes and hidden fields', async () => {
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-2' );
+	const hidden = ( name ) => widget.find( '.widget-inside > form > input[type="hidden"][name="' + name + '"]' ).element.value;
+	expect( [
+		widget.attributes( 'id' ),
+		widget.classes(),
+		widget.find( '.widget-top .widget-title-action button.widget-action.hide-if-no-js' ).attributes( 'aria-expanded' ),
+		widget.find( '.widget-action .screen-reader-text.edit' ).text(),
+		widget.find( '.widget-action .screen-reader-text.add' ).text(),
+		widget.find( 'a.widget-control-edit.hide-if-js' ).attributes( 'href' ),
+		widget.find( '.widget-title h3' ).text(),
+		widget.find( '.widget-title h3 .in-widget-title' ).text(),
+		widget.find( '.widget-inside' ).element.style.display,
+		widget.find( '.widget-inside > form > .widget-content input[name="widget-text[2][title]"]' ).exists(),
+		[ 'widget-id', 'id_base', 'widget-width', 'widget-height', 'widget_number', 'multi_number', 'add_new' ].map( hidden ),
+		widget.find( '.widget-control-actions .alignleft button.widget-control-remove' ).text(),
+		widget.find( '.widget-control-close-wrapper button.widget-control-close' ).text(),
+		widget.find( '.alignright input.widget-control-save' ).attributes( 'id' ),
+		widget.find( '.alignright input.widget-control-save' ).attributes( 'class' ),
+		widget.find( '.alignright input.widget-control-save' ).element.value,
+		widget.find( '.widget-description' ).text(),
+	] ).toEqual( [
+		'widget-5_text-2',
+		[ 'widget' ],
+		'false',
+		'Edit widget: Text',
+		'Add widget: Text',
+		'/wp-admin/widgets.php?editwidget=text-2&sidebar=sidebar-1&key=1',
+		'Text: Hello',
+		': Hello',
+		'none',
+		true,
+		[ 'text-2', 'text', '400', '350', '2', '', '' ],
+		'Delete',
+		'Done',
+		'widget-text-2-savewidget',
+		'button button-primary widget-control-save right',
+		'Save',
+		'The text widget.',
+	] );
+} );
+
+test( 'toggle: the top opens it, the first opening labels Save "Saved" and disables it; Done closes it and focuses the toggle', async () => {
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'search-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const save = widget.find( '.widget-control-save' );
+	const opened = [ widget.classes( 'open' ), widget.find( '.widget-action' ).attributes( 'aria-expanded' ), widget.find( '.widget-inside' ).element.style.display, save.element.value, save.element.disabled ];
+	await widget.find( '.widget-control-close' ).trigger( 'click' );
+	expect( [ opened, widget.classes( 'open' ), widget.find( '.widget-inside' ).element.style.display, document.activeElement === widget.find( '.widget-action' ).element ] ).toEqual( [
+		[ true, 'true', 'block', 'Saved', true ],
+		false,
+		'none',
+		true,
+	] );
+} );
+
+test( 'save: the form\'s fields posted; the answer\'s form replaces the content, the badge follows, "Saved", widget-updated after its scripts', async () => {
+	const seen = recordJQuery();
+	api.respondWith( async () => ( { widget: { ...sidebarWidget( 'search', 2 ), title: 'Find', formHtml: '<p class="fresh"><input id="widget-search-2-title" name="widget-search[2][title]" value="Find"></p><script>window.__fixtureForm = ( window.__fixtureForm || 0 ) + 1;</script>' } } ) );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'search-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const input = widget.find( 'input[name="widget-search[2][title]"]' );
+	input.element.value = 'Find';
+	await input.trigger( 'input' );
+	const dirty = [ widget.classes( 'widget-dirty' ), widget.find( '.widget-control-save' ).element.value, widget.find( '.widget-control-save' ).element.disabled ];
+	await widget.find( '.widget-control-save' ).trigger( 'click' );
+	await settle();
+	expect( [
+		dirty,
+		api.calls.map( ( call ) => [ call.method, call.route, call.payload ] ),
+		widget.find( '.widget-content p.fresh' ).exists(),
+		window.__fixtureForm,
+		widget.find( '.in-widget-title' ).text(),
+		widget.find( '.widget-control-save' ).element.value,
+		widget.find( '.widget-control-save' ).element.disabled,
+		widget.classes( 'widget-dirty' ),
+		seen,
+	] ).toEqual( [
+		[ true, 'Save', false ],
+		[ [ 'POST', 'wp-admin/v1/widgets/search-2', { fields: [
+			[ 'widget-search[2][title]', 'Find' ],
+			[ 'widget-id', 'search-2' ],
+			[ 'id_base', 'search' ],
+			[ 'widget-width', '250' ],
+			[ 'widget-height', '200' ],
+			[ 'widget_number', '2' ],
+			[ 'multi_number', '' ],
+			[ 'add_new', '' ],
+		] } ] ],
+		true,
+		1,
+		': Find',
+		'Saved',
+		true,
+		false,
+		[ [ 'widget-updated', [ 'widget-4_search-2' ] ] ],
+	] );
+} );
+
+test( 'save: Enter in a field saves; an invalid form is not posted', async () => {
+	api.respondWith( async () => ( { widget: sidebarWidget( 'search', 2 ) } ) );
+	const wrapper = await mountWidgets( withWidgets( [ sidebarWidget( 'search', 2, { formHtml: '<input id="widget-search-2-title" name="widget-search[2][title]" value="">' } ), sidebarWidget( 'search', 5, { formHtml: '<input name="widget-search[5][title]" required value="">' } ) ] ) );
+	await widgetOf( wrapper, 'search-2' ).find( 'form' ).trigger( 'submit' );
+	await settle();
+	await widgetOf( wrapper, 'search-5' ).find( '.widget-control-save' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.map( ( call ) => call.route ) ).toEqual( [ 'wp-admin/v1/widgets/search-2' ] );
+} );
+
+test( 'save: a failed answer is said, the form and its edits stay', async () => {
+	api.respondWith( async () => {
+		throw apiError( 'An error has occurred. Please reload the page and try again.', 400, 'widget_not_saved' );
+	} );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'search-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const input = widget.find( 'input[name="widget-search[2][title]"]' );
+	input.element.value = 'Kept';
+	await input.trigger( 'input' );
+	await widget.find( '.widget-control-save' ).trigger( 'click' );
+	await settle();
+	expect( [ wrapper.record.notices.map( ( notice ) => notice.message ), widget.find( 'input[name="widget-search[2][title]"]' ).element.value, widget.classes( 'widget-dirty' ), widget.find( '.widget-control-save' ).element.disabled ] ).toEqual( [
+		[ 'An error has occurred. Please reload the page and try again.' ],
+		'Kept',
+		true,
+		false,
+	] );
+} );
+
+test( 'delete: DELETE with its sidebar, the widget goes', async () => {
+	api.respondWith( async () => ( { deleted: 'search-2', available: null } ) );
+	const wrapper = await mountWidgets();
+	await widgetOf( wrapper, 'search-2' ).find( '.widget-top' ).trigger( 'click' );
+	await widgetOf( wrapper, 'search-2' ).find( '.widget-control-remove' ).trigger( 'click' );
+	await settle();
+	expect( [ api.calls.map( ( call ) => [ call.method, call.route ] ), shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [ [ [ 'DELETE', 'wp-admin/v1/widgets/search-2?sidebar=sidebar-1' ] ], [ 'text-2' ] ] );
+} );
+
+test( 'delete: a single widget shows again among the available ones', async () => {
+	const single = { idBase: 'fixture_single', id: 'fixture_single', name: 'Fixture single', description: 'Old-style.', multi: false, number: null, hidden: true, formHtml: null, noForm: true, width: null, height: null, error: false, savable: false };
+	api.respondWith( async () => ( { deleted: 'fixture_single', available: { id: 'fixture_single', hidden: false } } ) );
+	const wrapper = await mountWidgets( withWidgets( [ { id: 'fixture_single', idBase: 'fixture_single', number: null, name: 'Fixture single', title: '', description: 'Old-style.', formHtml: null, noForm: true, width: null, height: null, error: false, savable: false } ], { available: [ ...widgetsData().available, single ] } ) );
+	const hiddenBefore = availableOf( wrapper, 'fixture_single' ).element.style.display;
+	await widgetOf( wrapper, 'fixture_single' ).find( '.widget-control-remove' ).trigger( 'click' );
+	await settle();
+	expect( [ hiddenBefore, availableOf( wrapper, 'fixture_single' ).element.style.display, shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [ 'none', '', [] ] );
+} );
+
+test( 'delete: a failed answer is said, the widget stays', async () => {
+	api.respondWith( async () => {
+		throw apiError( '', 0, 'admin_upstream_unreachable' );
+	} );
+	const wrapper = await mountWidgets();
+	await widgetOf( wrapper, 'search-2' ).find( '.widget-control-remove' ).trigger( 'click' );
+	await settle();
+	expect( [ wrapper.record.notices.map( ( notice ) => notice.message ), shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [ [ 'WordPress cannot be reached right now. Please try again in a moment.' ], [ 'search-2', 'text-2' ] ] );
+} );
+
+test( 'plugin form: its script runs; names and descriptions stay text', async () => {
+	const form = '<p class="fixture-form"><input id="widget-fixture-2-title" name="widget-fixture[2][title]" value="Fixture"></p><script>window.__fixtureForm = ( window.__fixtureForm || 0 ) + 1;</script>';
+	const wrapper = await mountWidgets( withWidgets( [ sidebarWidget( 'fixture', 2, { name: '<em>Fixture</em>', title: 'Fixture', description: '<img src=x onerror="window.__ran=1">Described', formHtml: form } ) ] ) );
+	await settle();
+	const widget = widgetOf( wrapper, 'fixture-2' );
+	expect( [ widget.find( '.fixture-form' ).exists(), window.__fixtureForm, widget.find( '.widget-title h3' ).text(), widget.find( '.widget-description' ).text(), widget.find( '.widget-description img' ).exists(), window.__ran ] ).toEqual( [ true, 1, '<em>Fixture</em>: Fixture', 'Described', false, undefined ] );
+} );
+
+test( 'unsavable: an old-style widget shows its form with the note and no Save', async () => {
+	const wrapper = await mountWidgets( withWidgets( [ { id: 'fixture_old', idBase: 'fixture_old', number: null, name: 'Old style', title: '', description: 'Old.', formHtml: '<p><input name="fixture_old_title" value=""></p>', noForm: false, width: null, height: null, error: false, savable: false } ] ) );
+	const widget = widgetOf( wrapper, 'fixture_old' );
+	expect( [ widget.find( '.wp-admin-plugin-note' ).text(), widget.find( '.widget-control-save' ).exists(), widget.find( 'input[name="fixture_old_title"]' ).exists(), widget.find( '.widget-control-remove' ).exists(), widget.find( 'input.widget_number' ).element.value ] ).toEqual( [
+		'This screen does not save the fields plugins add to this form.',
+		false,
+		true,
+		true,
+		'',
+	] );
+} );
+
+test( 'no form: "There are no options for this widget." and the noform class', async () => {
+	const wrapper = await mountWidgets( withWidgets( [ sidebarWidget( 'calendar', 2, { formHtml: null, noForm: true } ), sidebarWidget( 'archives', 2, { formHtml: '', noForm: true } ) ] ) );
+	expect( [
+		widgetOf( wrapper, 'calendar-2' ).find( '.widget-content p' ).text(),
+		widgetOf( wrapper, 'calendar-2' ).find( '.alignright' ).classes( 'widget-control-noform' ),
+		widgetOf( wrapper, 'archives-2' ).find( '.alignright' ).classes( 'widget-control-noform' ),
+	] ).toEqual( [ 'There are no options for this widget.', true, true ] );
+} );
+
+test( 'a form with p.widget-error opens on load', async () => {
+	const wrapper = await mountWidgets( withWidgets( [ sidebarWidget( 'search', 2, { formHtml: '<p class="widget-error">Broken.</p>' } ), sidebarWidget( 'search', 3 ) ] ) );
+	await settle();
+	expect( [ widgetOf( wrapper, 'search-2' ).classes( 'open' ), widgetOf( wrapper, 'search-2' ).find( '.widget-action' ).attributes( 'aria-expanded' ), widgetOf( wrapper, 'search-3' ).classes( 'open' ) ] ).toEqual( [ true, 'true', false ] );
+} );
+
+test( 'a wide widget takes the room it needs when opened in a narrow sidebar', async () => {
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-2' );
+	Object.defineProperty( widget.element.parentElement, 'clientWidth', { configurable: true, value: 300 } );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const opened = widget.element.style.marginLeft;
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	expect( [ opened, widget.element.style.marginLeft ] ).toEqual( [ '-130px', '' ] );
+} );

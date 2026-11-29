@@ -100,6 +100,9 @@ export const CORE_PAGE_PATHS = [
 	// Menus (nav-menus.php, Walker_Nav_Menu_Edit, nav-menu.js).
 	'site/components/core/nav-menus.js',
 	'site/components/core/nav-menus/',
+	// Widgets (widgets-form.php, wp_widget_control(), widgets.js).
+	'site/components/core/widgets.js',
+	'site/components/core/widgets/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

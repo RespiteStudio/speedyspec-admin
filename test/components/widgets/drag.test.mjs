@@ -260,15 +260,91 @@ test( 'drag: after an orphan\'s last widget is deleted, the next drag stores', a
 	] );
 } );
 
-test( 'drag: a sidebar the screen registers as an orphan under its old ID takes drops and stays when emptied', async () => {
+/**
+ * A server that keeps the stored lists: it knows the registered sidebars and the stored ones that
+ * hold widgets, refuses a layout naming any other (400 `widget_sidebar_unknown`), merges the body
+ * and takes placed widgets out of the sidebars the body does not name.
+ */
+function storingServer( registered, stored ) {
+	return async ( method, route, payload ) => {
+		if ( ! route.endsWith( '/layout' ) ) {
+			return { sidebars: stored };
+		}
+		const known = ( id ) => registered.includes( id ) || ( stored[ id ] ?? [] ).length > 0;
+		if ( Object.keys( payload.sidebars ).some( ( id ) => ! known( id ) ) ) {
+			throw apiError( 'An error has occurred. Please reload the page and try again.', 400, 'widget_sidebar_unknown' );
+		}
+		const placed = Object.values( payload.sidebars ).flat();
+		for ( const id of Object.keys( stored ) ) {
+			stored[ id ] = id in payload.sidebars ? [ ...payload.sidebars[ id ] ] : stored[ id ].filter( ( widget ) => ! placed.includes( widget ) );
+		}
+		Object.assign( stored, payload.sidebars );
+		return { sidebars: stored };
+	};
+}
+
+test( 'drag: a sidebar the screen registers as an orphan under its old ID takes drops while it holds widgets, and goes once emptied', async () => {
 	boxes( { ...BOXES, 'wrap:old-sidebar': [ 0, 600, 200, 800 ], 'widget:search-7': [ 0, 650, 200, 700 ] } );
-	api.respondWith( async () => ( { sidebars: {} } ) );
+	const stored = { wp_inactive_widgets: [ 'text-3' ], 'sidebar-1': [ 'search-2', 'text-2' ], 'old-sidebar': [ 'search-7' ] };
+	api.respondWith( storingServer( [ 'wp_inactive_widgets', 'sidebar-1' ], stored ) );
 	const orphan = sidebar( 'old-sidebar', { name: 'Old sidebar', classes: [ 'widgets-holder-wrap', 'inactive-sidebar', 'orphan-sidebar' ], kind: 'orphan', column: null, open: true, widgets: [ sidebarWidget( 'search', 7 ) ] } );
 	const wrapper = await mountWidgets( widgetsData( { sidebars: [ orphan, ...widgetsData().sidebars ] } ) );
+	const gone = () => wrapper.find( '#old-sidebar' ).element.closest( '.widgets-holder-wrap' ).hidden;
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 100, 750 ] ] );
+	const took = [ ...shownIn( wrapper, 'old-sidebar' ) ].sort();
 	await dragTo( titleOf( widgetOf( wrapper, 'search-7' ) ), [ [ 400, 200 ] ] );
-	const emptied = wrapper.find( '#old-sidebar' ).element.closest( '.widgets-holder-wrap' ).hidden;
-	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 100, 700 ] ] );
-	expect( [ emptied, shownIn( wrapper, 'old-sidebar' ), api.calls.at( -1 ).payload.sidebars[ 'old-sidebar' ] ] ).toEqual( [ false, [ 'search-2' ], [ 'search-2' ] ] );
+	const stillThere = gone();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 200 ] ] );
+	const emptied = gone();
+	// Where it was, nothing drops now; the next drags store.
+	await dragTo( titleOf( widgetOf( wrapper, 'text-2' ) ), [ [ 100, 750 ] ] );
+	await dragTo( titleOf( widgetOf( wrapper, 'text-2' ) ), [ [ 100, 450 ] ] );
+	expect( [ took, stillThere, emptied, wrapper.record.notices, api.calls.length, Object.keys( api.calls.at( -1 ).payload.sidebars ), [ ...stored.wp_inactive_widgets ].sort(), stored[ 'old-sidebar' ] ] ).toEqual( [
+		[ 'search-2', 'search-7' ],
+		false,
+		true,
+		[],
+		4,
+		[ 'wp_inactive_widgets', 'sidebar-1' ],
+		[ 'text-2', 'text-3' ],
+		[],
+	] );
+} );
+
+test( 'drag: two layout writes that both fail put the screen back to the stored layout', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( widgetOf( wrapper, 'text-2' ) ), [ [ 100, 450 ] ] );
+	answers[ 0 ].reject( apiError( 'Refused.', 400 ) );
+	await settle();
+	const afterFirst = [ shownIn( wrapper, 'sidebar-1' ), shownIn( wrapper, 'wp_inactive_widgets' ) ];
+	answers[ 1 ].reject( apiError( 'Refused.', 400 ) );
+	await settle();
+	expect( [ afterFirst, shownIn( wrapper, 'sidebar-1' ), shownIn( wrapper, 'wp_inactive_widgets' ), wrapper.record.notices.length ] ).toEqual( [
+		[ [ 'search-2' ], [ 'text-2', 'text-3' ] ],
+		[ 'search-2', 'text-2' ],
+		[ 'text-3' ],
+		2,
+	] );
+} );
+
+test( 'drag: a failure in handling a layout write does not stop the next', async () => {
+	boxes( BOXES );
+	const wrapper = await mountWidgets( widgetsData(), undefined, { notices: { add: () => {
+		throw new Error( 'notices broke' );
+	} } } );
+	api.respondWith( async () => {
+		throw apiError( 'Refused.', 400 );
+	} );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await settle();
+	api.respondWith( async () => ( { sidebars: {} } ) );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await settle();
+	expect( [ api.calls.length, shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [ 2, [ 'text-2', 'search-2' ] ] );
 } );
 
 test( 'drag: layout writes go one after the other; a failed one keeps the newer layout', async () => {

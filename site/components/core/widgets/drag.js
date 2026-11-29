@@ -224,6 +224,7 @@ export function useWidgetDrag( { root, onDrop, onHover = () => {} } ) {
 		globalThis.document?.removeEventListener( 'pointerdown', onPointerDown );
 		globalThis.document?.removeEventListener( 'click', onClickCapture, true );
 		stopListening();
+		freeze( false );
 	} );
 
 	return { state };

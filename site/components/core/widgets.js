@@ -16,8 +16,6 @@ export const stylesheets = [ 'widgets' ];
 
 const ROUTE = 'wp-admin/v1/widgets';
 const INACTIVE = 'wp_inactive_widgets';
-// The orphans retrieve_widgets() names: widgets.js refuses drops into them and removes one emptied.
-const ORPHANED = 'orphaned_widgets';
 // widgets.js opens a widget the chooser added, and says so, once the page has scrolled to it.
 export const ADDED_DELAY_MS = 250;
 
@@ -89,6 +87,9 @@ export default {
 		const sidebars = ref( [] );
 		const widgets = reactive( {} );
 		const layout = ref( {} );
+		// The layout WordPress has stored, as far as the page knows: the data's, then each write's
+		// that succeeded. A failed layout write puts the page back to it.
+		let confirmed = {};
 		const messages = ref( [] );
 		const clear = reactive( { enabled: false, label: '', description: '', busy: false } );
 		const availableClosed = ref( false );
@@ -125,6 +126,7 @@ export default {
 				} );
 			} );
 			layout.value = layoutOf( shown );
+			confirmed = layout.value;
 			messages.value = list( value.messages ).filter( ( notice ) => isObject( notice ) && typeof notice.markup === 'string' );
 			const given = isObject( value.clearInactive ) ? value.clearInactive : {};
 			Object.assign( clear, { enabled: given.enabled === true, label: String( given.label ?? '' ), description: String( given.description ?? '' ), busy: false } );
@@ -146,10 +148,15 @@ export default {
 			clear.enabled = list( layout.value[ INACTIVE ] ).length > 0;
 		}
 
-		/** An `orphaned_widgets*` sidebar emptied by a move goes, as widgets.js removes it. */
+		/*
+		 * An orphaned sidebar emptied by a move or a delete goes, as widgets.js removes an
+		 * `orphaned_widgets*` one. A sidebar the screen registers under its old ID goes too (classic
+		 * keeps it until a reload: "covered, differs"): stored empty, WordPress no longer registers
+		 * it, and a drop into it would be refused.
+		 */
 		function dropEmptiedOrphan( id ) {
 			const sidebar = sidebarById( id );
-			if ( sidebar?.kind === 'orphan' && sidebar.id.startsWith( ORPHANED ) && list( layout.value[ id ] ).length === 0 ) {
+			if ( sidebar?.kind === 'orphan' && list( layout.value[ id ] ).length === 0 ) {
 				sidebar.gone = true;
 			}
 		}
@@ -258,6 +265,7 @@ export default {
 			entry.busy = true;
 			try {
 				const answer = await api.post( ROUTE, { idBase: template.idBase, number: multi ? number : 0, sidebar: sidebarId, position: Math.max( at, 0 ), fields } );
+				confirmed = add( confirmed, sidebarId, Math.max( at, 0 ), id );
 				const stored = isObject( answer?.widget ) ? answer.widget : {};
 				for ( const key of [ 'number', 'noForm', 'width', 'height', 'savable' ] ) {
 					if ( key in stored ) {
@@ -318,6 +326,7 @@ export default {
 			try {
 				const answer = await api.del( ROUTE + '/' + encodeURIComponent( entry.id ) + '?sidebar=' + encodeURIComponent( sidebarId ) );
 				layout.value = remove( layout.value, entry.id );
+				confirmed = remove( confirmed, entry.id );
 				delete widgets[ entry.id ];
 				dirty.clear( entry.id );
 				// A single widget shows again among the available ones.
@@ -337,26 +346,29 @@ export default {
 			}
 		}
 
-		// Layout writes go one after the other; a failure puts the widgets back only when no newer
-		// layout is waiting to be stored.
+		// Layout writes go one after the other. A failure puts the widgets back to the last layout
+		// WordPress stored, only when no newer layout is waiting to be stored.
 		let layoutQueue = Promise.resolve();
 		let layoutWrites = 0;
-		function saveLayout( previous, sidebarId ) {
+		function saveLayout( sidebarId ) {
 			const mine = ++layoutWrites;
-			const body = layoutBody( layout.value );
+			const sent = layout.value;
+			const body = layoutBody( sent );
 			layoutQueue = layoutQueue.then( async () => {
 				busySidebar.value = sidebarId;
 				try {
 					await api.post( ROUTE + '/layout', { sidebars: body } );
+					confirmed = sent;
 					recountInactive();
 				} catch ( error ) {
 					if ( mine === layoutWrites ) {
-						layout.value = previous;
+						layout.value = confirmed;
 						for ( const sidebar of sidebars.value ) {
-							if ( sidebar.kind === 'orphan' && list( previous[ sidebar.id ] ).length > 0 ) {
+							if ( sidebar.kind === 'orphan' && list( confirmed[ sidebar.id ] ).length > 0 ) {
 								sidebar.gone = false;
 							}
 						}
+						recountInactive();
 					}
 					await failed( error, 'The widgets could not be arranged:' );
 				} finally {
@@ -364,6 +376,9 @@ export default {
 						busySidebar.value = null;
 					}
 				}
+			} ).catch( ( error ) => {
+				// The queue goes on after a failure of its own handling.
+				console.warn( 'A layout write could not be handled:', error );
 			} );
 			return layoutQueue;
 		}
@@ -380,6 +395,7 @@ export default {
 					dirty.clear( id );
 				}
 				layout.value = { ...layout.value, [ INACTIVE ]: [] };
+				confirmed = { ...confirmed, [ INACTIVE ]: [] };
 				clear.enabled = false;
 			} catch ( error ) {
 				await failed( error, 'The inactive widgets could not be cleared:' );
@@ -452,7 +468,7 @@ export default {
 			}
 			layout.value = next;
 			dropEmptiedOrphan( source.sidebar );
-			saveLayout( previous, target.sidebar );
+			saveLayout( target.sidebar );
 		}
 
 		const drag = useWidgetDrag( { root: () => root.value, onDrop, onHover } );

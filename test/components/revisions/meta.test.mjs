@@ -123,8 +123,8 @@ test( 'diff: each field\'s name as an h3, then its diff with the classes of core
 	expect( table.find( 'tr' ).classes() ).toEqual( [ 'diff-sub-title' ] );
 	expect( table.find( 'td.diff-deletedline' ).text() ).toContain( 'Content 13' );
 	expect( table.find( 'td.diff-addedline' ).text() ).toContain( 'Content 14' );
-	// diffsplit kept; left, middle and right are not core's diff classes the stylesheet needs.
-	expect( frame.findAll( '.wp-admin-inert-html col' ).map( ( col ) => col.classes() ) ).toEqual( [ [ 'content', 'diffsplit' ], [ 'content', 'diffsplit' ], [ 'content', 'diffsplit' ] ] );
+	// The title table's cols keep the classes revisions.css sizes them by (col.diffsplit.middle).
+	expect( frame.findAll( '.wp-admin-inert-html col' ).map( ( col ) => col.classes() ) ).toEqual( [ [ 'content', 'diffsplit', 'left' ], [ 'content', 'diffsplit', 'middle' ], [ 'content', 'diffsplit', 'right' ] ] );
 	// The screen-reader prefixes stay hidden text, the icons keep their classes.
 	const deleted = table.find( 'td.diff-deletedline .screen-reader-text' );
 	expect( [ deleted.element.textContent, deleted.classes() ] ).toEqual( [ 'Deleted: ', [ 'screen-reader-text' ] ] );

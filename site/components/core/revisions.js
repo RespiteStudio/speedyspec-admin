@@ -14,7 +14,7 @@ const DIFFS = ROUTE + 'revisions/diffs';
 // WP_Text_Diff_Renderer_Table, wp_get_revision_ui_diff()'s title table), the only ones kept.
 export const DIFF_CLASSES = Object.freeze( [
 	'diff', 'diff-deletedline', 'diff-addedline', 'diff-context', 'diff-sub-title', 'diff-title', 'diff-split', 'content',
-	'screen-reader-text', 'dashicons', 'dashicons-minus', 'dashicons-plus', 'is-split-view', 'diffsplit',
+	'screen-reader-text', 'dashicons', 'dashicons-minus', 'dashicons-plus', 'is-split-view', 'diffsplit', 'left', 'middle', 'right',
 ] );
 
 /** The admin stylesheet the classic screen loads (wp-admin/css/revisions.css). */

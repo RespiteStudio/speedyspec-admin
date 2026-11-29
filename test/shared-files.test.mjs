@@ -154,6 +154,8 @@ test( 'the list table layer, InertHtml and the Quicktags editor are shared, not 
 		'/components/core/package-parts/upload-result.js',
 		'/contracts/core/filesystem-credentials.js', '/components/core/filesystem-credentials.js',
 		'/contracts/core/plugin-information.js', '/components/core/plugin-information.js',
+		// The Edit Site tab strip every Edit Site tab shows (network_edit_site_nav()).
+		'/contracts/core/site-edit-nav.js', '/components/core/site-edit-nav.js',
 	] ) {
 		assert.ok( sharedSet.has( file ), `${ file } is shared` );
 		assert.equal( tierOf( file ).tier, 'shared', file );
@@ -161,7 +163,7 @@ test( 'the list table layer, InertHtml and the Quicktags editor are shared, not 
 			assert.notEqual( contracts.get( file )?.page, true, `${ file } is not a page contract` );
 		}
 	}
-	for ( const entry of [ '/components/core/list-table.js', '/components/core/inline-edit.js', '/components/core/terms-checklist.js', '/components/core/tags-suggest.js', '/components/core/user-password.js', '/components/core/admin-email-confirm.js', '/components/core/list-table-parts/list-page.js', '/components/core/list-table-parts/row-actions.js', '/components/core/filesystem-credentials.js', '/components/core/plugin-information.js', '/components/core/package-parts/queue.js', '/components/core/package-parts/events.js', '/components/core/package-parts/credentials.js', '/components/core/package-parts/runner.js', '/components/core/package-parts/leave-warning.js', '/components/core/package-parts/page-actions.js', '/components/core/package-parts/upload-flow.js', '/components/core/package-parts/upload-result.js', '/components/core/list-table-parts/live-search.js' ] ) {
+	for ( const entry of [ '/components/core/list-table.js', '/components/core/inline-edit.js', '/components/core/terms-checklist.js', '/components/core/tags-suggest.js', '/components/core/user-password.js', '/components/core/admin-email-confirm.js', '/components/core/list-table-parts/list-page.js', '/components/core/list-table-parts/row-actions.js', '/components/core/filesystem-credentials.js', '/components/core/plugin-information.js', '/components/core/package-parts/queue.js', '/components/core/package-parts/events.js', '/components/core/package-parts/credentials.js', '/components/core/package-parts/runner.js', '/components/core/package-parts/leave-warning.js', '/components/core/package-parts/page-actions.js', '/components/core/package-parts/upload-flow.js', '/components/core/package-parts/upload-result.js', '/components/core/list-table-parts/live-search.js', '/components/core/site-edit-nav.js' ] ) {
 		for ( const file of walk( entry ) ) {
 			assert.ok( sharedSet.has( file ) || publicSet.has( file ), `${ file }, which ${ entry } imports, is shared` );
 		}

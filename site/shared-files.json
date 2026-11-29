@@ -91,6 +91,8 @@
 		"/components/core/filesystem-credentials.js",
 		"/contracts/core/plugin-information.js",
 		"/components/core/plugin-information.js",
+		"/contracts/core/site-edit-nav.js",
+		"/components/core/site-edit-nav.js",
 		"/kit/index.js",
 		"/kit/Button.js",
 		"/kit/CheckboxField.js",

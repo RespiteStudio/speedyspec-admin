@@ -104,6 +104,11 @@ export const CORE_PAGE_PATHS = [
 	// Add Site (network/site-new.php).
 	'site/components/core/site-new.js',
 	'site/components/core/site-new/',
+	// Edit Site's Info and Settings (network/site-info.php, network/site-settings.php) and their shared tab strip (network_edit_site_nav()).
+	'site/components/core/site-edit-nav.js',
+	'site/components/core/site-info.js',
+	'site/components/core/site-settings.js',
+	'site/components/core/site-settings/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

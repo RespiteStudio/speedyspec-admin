@@ -2,7 +2,7 @@ import { test } from './helpers/node-test-shim.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { classifyStatic, mayServe } from '../server/tiers.mjs';
 import { COMPONENT_ID } from '../server/auth.mjs';
 
@@ -10,7 +10,7 @@ import { COMPONENT_ID } from '../server/auth.mjs';
 // classifies it; what every signed-in user loads is shared; no page's file is shared or needed by a
 // shared one.
 
-const SITE = new URL( '../site/', import.meta.url ).pathname;
+const SITE = fileURLToPath( new URL( '../site/', import.meta.url ) );
 const PROTECTED_ENTRY = '/runtime/protected.js';
 const VENDOR = '/vendor/vue.esm-browser.prod.js';
 const LIST_FILES = [ '/public-files.json', '/shared-files.json' ];

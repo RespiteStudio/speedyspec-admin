@@ -39,7 +39,7 @@ const ALLOWED_ATTRIBUTES = new Set( [ 'class', 'dir', 'href', 'id', 'lang', 'rel
 const TOKEN = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^<>]*>|%%|%(?:(\d+)\$)?s/g;
 const PLACEHOLDER = /%%|%(?:(\d+)\$)?s/g;
 
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', copy: '©', reg: '®', trade: '™' };
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', copy: '©', rarr: '→', reg: '®', trade: '™' };
 
 /** Decodes numeric and common named character references; anything else is left as it is. */
 export function decodeEntities( text ) {

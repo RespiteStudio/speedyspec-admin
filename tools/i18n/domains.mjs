@@ -109,6 +109,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/site-info.js',
 	'site/components/core/site-settings.js',
 	'site/components/core/site-settings/',
+	// Edit Site's Users (network/site-users.php).
+	'site/components/core/site-users.js',
+	'site/components/core/site-users/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

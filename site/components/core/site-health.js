@@ -5,6 +5,7 @@ import LegacyHtml, { SCREEN_ASSETS } from '../../kit/LegacyHtml.js';
 import { brokenText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 import SiteHealthHeader from './site-health/header.js';
 import SiteHealthStatus from './site-health/status.js';
+import SiteHealthInfo from './site-health/info.js';
 import { useStatusRunner } from './site-health/runner.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
@@ -25,8 +26,12 @@ const isObject = ( value ) => Boolean( value ) && typeof value === 'object' && !
  *   asynchronous test by the plan WordPress gives, once the screen assets are ready; then the
  *   counts are stored (`POST site-health/result`) and the answer's score shown. The site-health
  *   script never loads on the page: this replaces it.
- * - any other tab: what `site_health_tab_content` printed (`tabHtml`), as classic prints it, its
- *   scripts run (kit/LegacyHtml).
+ * - the Info tab (`debug`, site-health/info.js): the sections WordPress gives, the directory sizes
+ *   and the copy; its ring shows the stored score when the tab says so (`score`), as classic's
+ *   getDirectorySizes() then recalculates it from the stored counts;
+ * - any other tab, and after the Info tab's sections: what `site_health_tab_content` printed
+ *   (`tabHtml`), as classic prints it, its scripts run (kit/LegacyHtml). A plugin tab's ring stays
+ *   loading, as classic's does.
  *
  * The body has the classes WordPress names while the page is shown, and the frame the page's
  * title (usePageChrome()). Leaving the page stops its run; coming back (Back from Info) runs the
@@ -34,7 +39,7 @@ const isObject = ( value ) => Boolean( value ) && typeof value === 'object' && !
  */
 export default {
 	name: 'SiteHealth',
-	components: { SlotOutlet, LegacyHtml, SiteHealthHeader, SiteHealthStatus },
+	components: { SlotOutlet, LegacyHtml, SiteHealthHeader, SiteHealthStatus, SiteHealthInfo },
 	props: {
 		data: { type: Object, required: true },
 		page: { type: Object, default: null },
@@ -45,6 +50,7 @@ export default {
 		const frameChannel = inject( 'frameChannel', null );
 		const screenAssets = inject( SCREEN_ASSETS, null );
 		const statusTab = computed( () => ! pageFailed.value && isObject( props.data?.status ) );
+		const infoTab = computed( () => ! pageFailed.value && ! statusTab.value && isObject( props.data?.info ) );
 		const tabHtml = computed( () => ( ! pageFailed.value && ! statusTab.value && typeof props.data?.tabHtml === 'string' && props.data.tabHtml !== '' ? props.data.tabHtml : null ) );
 
 		const runner = useStatusRunner( {
@@ -72,7 +78,7 @@ export default {
 		const slotContext = computed( () => ( { data: props.data } ) );
 		// Core's own words for a request that failed: the page adds no string of its own.
 		const failedText = computed( () => brokenText() );
-		return { failedText, pageFailed, statusTab, tabHtml, slotContext, status, progress, label, finished, allClear };
+		return { failedText, pageFailed, statusTab, infoTab, tabHtml, showStored: () => runner.showStored(), slotContext, status, progress, label, finished, allClear };
 	},
 	template: `
 		<p v-if="pageFailed" class="wp-admin-site-health-failed">{{ failedText }}</p>
@@ -80,7 +86,10 @@ export default {
 			<SlotOutlet name="before-content" :context="slotContext" />
 			<SiteHealthHeader :data="data" :progress="progress" :label="label" :finished="finished" />
 			<SiteHealthStatus v-if="statusTab" :status="status" :all-clear="allClear" />
-			<div v-else-if="tabHtml" class="wp-admin-site-health-tab"><LegacyHtml :html="tabHtml" /></div>
+			<template v-else>
+				<SiteHealthInfo v-if="infoTab" :info="data.info" @score="showStored" />
+				<div v-if="tabHtml" class="wp-admin-site-health-tab"><LegacyHtml :html="tabHtml" /></div>
+			</template>
 			<SlotOutlet name="after-content" :context="slotContext" />
 		</template>
 	`,

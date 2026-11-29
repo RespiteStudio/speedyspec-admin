@@ -413,17 +413,23 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 	 * Refused (false, nothing changed) unless a page is shown and the address is the same origin and
 	 * path as the one shown.
 	 *
-	 * @param {string} url Address of the page shown, with another query.
-	 * @param {{replace?: boolean}} [options]
+	 * Additive (Site Health's Info tab): with `hash`, the hash of `url` counts too, so that an
+	 * address that differs from the one shown only by its hash (`#health-check-section-wp-core`)
+	 * writes its own entry, as `location.hash = …` does on a classic screen; the same hash writes
+	 * none. Without it, as before, only the path and query count.
+	 *
+	 * @param {string} url Address of the page shown, with another query (or, with `hash`, hash).
+	 * @param {{replace?: boolean, hash?: boolean}} [options]
 	 * @returns {boolean} Whether the address changed.
 	 */
-	function setAddress( url, { replace = false } = {} ) {
+	function setAddress( url, { replace = false, hash = false } = {} ) {
 		const target = new URL( url, location.origin );
 		if ( state.status !== 'ready' || loadedKey === null || target.origin !== location.origin || target.pathname !== new URL( loadedKey, location.origin ).pathname ) {
 			return false;
 		}
 		const next = target.pathname + target.search;
-		if ( next !== currentUrl() ) {
+		const differs = hash ? next + target.hash !== currentUrl() + String( location.hash ?? '' ) : next !== currentUrl();
+		if ( differs ) {
 			writeHistory( ! replace, next + target.hash );
 		}
 		navigations++;

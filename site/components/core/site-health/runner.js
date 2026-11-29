@@ -50,7 +50,8 @@ const finishedText = ( progress ) => ( progress.status === 'good'
  * @param {Function} [options.hooks]       Gives `wp.hooks` (default the window's), or nothing.
  * @return {{status: object, progress: object, label: object, finished: object, allClear: object, start: Function, stop: Function}}
  *         Refs of the state, the score (`progress`, `label` as WordPress names it) and whether the
- *         run is scored; start() runs it (a promise), stop() stops it.
+ *         run is scored; start() runs it (a promise), stop() stops it, showStored() shows the
+ *         stored score (the Info tab).
  */
 export function useStatusRunner( {
 	api,
@@ -176,6 +177,16 @@ export function useStatusRunner( {
 		show( answer );
 	}
 
+	/**
+	 * Shows the stored score (`storedProgress`) and ends any run, as the Info tab's
+	 * recalculateProgression() scores the stored counts.
+	 */
+	function showStored() {
+		generation++;
+		const given = typeof data === 'function' ? data() : data;
+		show( given?.storedProgress );
+	}
+
 	return {
 		status,
 		progress,
@@ -183,6 +194,7 @@ export function useStatusRunner( {
 		finished,
 		allClear,
 		start,
+		showStored,
 		stop: () => {
 			generation++;
 		},

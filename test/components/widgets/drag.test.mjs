@@ -211,11 +211,104 @@ test( 'drag: nothing drops into an orphaned sidebar; its last widget moved out t
 	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 100, 700 ] ] );
 	const refused = [ shownIn( wrapper, 'orphaned_widgets_1' ), api.calls.length ];
 	await dragTo( titleOf( widgetOf( wrapper, 'search-7' ) ), [ [ 400, 200 ] ] );
-	expect( [ refused, shownIn( wrapper, 'sidebar-1' ), api.calls[ 0 ].payload.sidebars.orphaned_widgets_1, wrapper.find( '#orphaned_widgets_1' ).element.closest( '.widgets-holder-wrap' ).hidden ] ).toEqual( [
+	expect( [ refused, shownIn( wrapper, 'sidebar-1' ), api.calls[ 0 ].payload.sidebars, wrapper.find( '#orphaned_widgets_1' ).element.closest( '.widgets-holder-wrap' ).hidden ] ).toEqual( [
 		[ [ 'search-7' ], 0 ],
 		[ 'search-2', 'text-2', 'search-7' ],
-		[],
+		{ wp_inactive_widgets: [ 'text-3' ], 'sidebar-1': [ 'search-2', 'text-2', 'search-7' ] },
 		true,
+	] );
+} );
+
+/** What the server answers a layout: 400 for a sidebar it does not know (an orphan stored empty). */
+const knownSidebars = ( known ) => async ( method, route, payload ) => {
+	if ( route.endsWith( '/layout' ) && Object.keys( payload.sidebars ).some( ( id ) => ! known.includes( id ) ) ) {
+		throw apiError( 'An error has occurred. Please reload the page and try again.', 400, 'widget_sidebar_unknown' );
+	}
+	return { sidebars: {} };
+};
+
+test( 'drag: after an orphaned sidebar empties, the next drags store too (the orphan is not named again)', async () => {
+	boxes( BOXES );
+	const orphan = sidebar( 'orphaned_widgets_1', { name: 'Inactive Sidebar (not used)', classes: [ 'widgets-holder-wrap', 'inactive-sidebar', 'orphan-sidebar' ], kind: 'orphan', column: null, open: true, widgets: [ sidebarWidget( 'search', 7 ) ] } );
+	const wrapper = await mountWidgets( widgetsData( { sidebars: [ orphan, ...widgetsData().sidebars ] } ) );
+	api.respondWith( async () => ( { sidebars: {} } ) );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-7' ) ), [ [ 400, 200 ] ] );
+	api.respondWith( knownSidebars( [ 'wp_inactive_widgets', 'sidebar-1' ] ) );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( widgetOf( wrapper, 'text-2' ) ), [ [ 100, 450 ] ] );
+	expect( [ api.calls.map( ( call ) => Object.keys( call.payload.sidebars ) ), wrapper.record.notices, shownIn( wrapper, 'wp_inactive_widgets' ), shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [
+		[ [ 'wp_inactive_widgets', 'sidebar-1' ], [ 'wp_inactive_widgets', 'sidebar-1' ], [ 'wp_inactive_widgets', 'sidebar-1' ] ],
+		[],
+		[ 'text-2', 'text-3' ],
+		[ 'search-2', 'search-7' ],
+	] );
+} );
+
+test( 'drag: after an orphan\'s last widget is deleted, the next drag stores', async () => {
+	boxes( BOXES );
+	const orphan = sidebar( 'orphaned_widgets_1', { name: 'Inactive Sidebar (not used)', classes: [ 'widgets-holder-wrap', 'inactive-sidebar', 'orphan-sidebar' ], kind: 'orphan', column: null, open: true, widgets: [ sidebarWidget( 'search', 7 ) ] } );
+	const wrapper = await mountWidgets( widgetsData( { sidebars: [ orphan, ...widgetsData().sidebars ] } ) );
+	api.respondWith( async () => ( { deleted: 'search-7', available: null } ) );
+	await widgetOf( wrapper, 'search-7' ).find( '.widget-control-remove' ).trigger( 'click' );
+	await settle();
+	api.respondWith( knownSidebars( [ 'wp_inactive_widgets', 'sidebar-1' ] ) );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	expect( [ wrapper.find( '#orphaned_widgets_1' ).element.closest( '.widgets-holder-wrap' ).hidden, api.calls.at( -1 ).payload.sidebars, wrapper.record.notices ] ).toEqual( [
+		true,
+		{ wp_inactive_widgets: [ 'text-3' ], 'sidebar-1': [ 'text-2', 'search-2' ] },
+		[],
+	] );
+} );
+
+test( 'drag: a sidebar the screen registers as an orphan under its old ID takes drops and stays when emptied', async () => {
+	boxes( { ...BOXES, 'wrap:old-sidebar': [ 0, 600, 200, 800 ], 'widget:search-7': [ 0, 650, 200, 700 ] } );
+	api.respondWith( async () => ( { sidebars: {} } ) );
+	const orphan = sidebar( 'old-sidebar', { name: 'Old sidebar', classes: [ 'widgets-holder-wrap', 'inactive-sidebar', 'orphan-sidebar' ], kind: 'orphan', column: null, open: true, widgets: [ sidebarWidget( 'search', 7 ) ] } );
+	const wrapper = await mountWidgets( widgetsData( { sidebars: [ orphan, ...widgetsData().sidebars ] } ) );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-7' ) ), [ [ 400, 200 ] ] );
+	const emptied = wrapper.find( '#old-sidebar' ).element.closest( '.widgets-holder-wrap' ).hidden;
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 100, 700 ] ] );
+	expect( [ emptied, shownIn( wrapper, 'old-sidebar' ), api.calls.at( -1 ).payload.sidebars[ 'old-sidebar' ] ] ).toEqual( [ false, [ 'search-2' ], [ 'search-2' ] ] );
+} );
+
+test( 'drag: layout writes go one after the other; a failed one keeps the newer layout', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( widgetOf( wrapper, 'text-2' ) ), [ [ 100, 450 ] ] );
+	const sentBeforeFirst = api.calls.length;
+	answers[ 0 ].reject( apiError( 'Refused.', 400 ) );
+	await settle();
+	const sentAfterFirst = api.calls.length;
+	answers[ 1 ].resolve( { sidebars: {} } );
+	await settle();
+	expect( [ sentBeforeFirst, sentAfterFirst, api.calls[ 1 ].payload.sidebars, shownIn( wrapper, 'sidebar-1' ), shownIn( wrapper, 'wp_inactive_widgets' ) ] ).toEqual( [
+		1,
+		2,
+		{ wp_inactive_widgets: [ 'text-2', 'text-3' ], 'sidebar-1': [ 'search-2' ] },
+		[ 'search-2' ],
+		[ 'text-2', 'text-3' ],
+	] );
+} );
+
+test( 'drag: the document selects no text and pans nothing while a drag is under way', async () => {
+	boxes( BOXES );
+	const wrapper = await mountWidgets();
+	const style = document.documentElement.style;
+	// jsdom does not keep `touch-action`: what the page sets is recorded.
+	const set = jest.spyOn( style, 'setProperty' );
+	const removed = jest.spyOn( style, 'removeProperty' );
+	fire( titleOf( widgetOf( wrapper, 'search-2' ) ), 'pointerdown', 305, 55 );
+	fire( document, 'pointermove', 400, 140 );
+	const during = [ style.getPropertyValue( 'user-select' ), set.mock.calls.map( ( call ) => call.slice( 0, 2 ) ) ];
+	fire( document, 'pointerup', 900, 900 );
+	await settle();
+	expect( [ during, style.getPropertyValue( 'user-select' ), removed.mock.calls.map( ( call ) => call[ 0 ] ) ] ).toEqual( [
+		[ 'none', [ [ 'user-select', 'none' ], [ 'touch-action', 'none' ] ] ],
+		'',
+		[ 'user-select', 'touch-action' ],
 	] );
 } );
 

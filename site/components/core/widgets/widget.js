@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
 import LegacyHtml, { FILLED_EVENT } from '../../../kit/LegacyHtml.js';
 import { adminHref } from '../dashboard-parts/links.js';
@@ -72,6 +72,8 @@ export default {
 		const say = ( text ) => String( text ?? '%s' ).replace( '%s', () => title.value );
 
 		const idFormat = computed( () => String( props.entry.id ?? '' ) );
+		// A template's `widget_number` is left empty, where wp_widget_control() prints the number of
+		// the registered instance it was drawn from ("covered, differs"); a widget of a sidebar has its own.
 		const widgetNumber = computed( () => ( Number.isInteger( props.entry.number ) && ! props.template ? String( props.entry.number ) : '' ) );
 		const multiNumber = computed( () => ( props.template && props.entry.multi ? String( props.entry.number ?? '' ) : String( props.entry.multiNumber ?? '' ) ) );
 		const addNew = computed( () => ( props.template ? ( props.entry.multi ? 'multi' : 'single' ) : String( props.entry.addNew ?? '' ) ) );
@@ -161,7 +163,16 @@ export default {
 			}
 		}, { flush: 'post' } );
 
-		onMounted( () => root.value?.addEventListener?.( FILLED_EVENT, onFilled ) );
+		onMounted( async () => {
+			root.value?.addEventListener?.( FILLED_EVENT, onFilled );
+			// A widget without a control has no fill: it is announced once it is in the document.
+			if ( ! props.template && typeof entry.formHtml !== 'string' && typeof entry.announce === 'string' ) {
+				await nextTick();
+				const type = entry.announce;
+				entry.announce = null;
+				triggerWidgetEvent( type, root.value );
+			}
+		} );
 		onBeforeUnmount( () => root.value?.removeEventListener?.( FILLED_EVENT, onFilled ) );
 
 		const style = computed( () => {

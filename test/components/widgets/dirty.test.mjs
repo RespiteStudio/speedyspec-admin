@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
-import { loadContracts, mountWidgets, settle, sidebarWidget, widgetOf } from './data.mjs';
+import { loadContracts, mountWidgets, settle, sidebarWidget, twoSidebarsData, widgetOf } from './data.mjs';
 
 const LEAVE = 'The changes you made will be lost if you navigate away from this page.';
 
@@ -87,4 +87,16 @@ test( 'dirty: leaving the page clears what it told the host', async () => {
 	await edit( wrapper, 'search-2', 'Changed' );
 	wrapper.unmount();
 	expect( [ wrapper.record.leave.at( -1 ), wrapper.record.dirty.at( -1 ) ] ).toEqual( [ null, false ] );
+} );
+
+test( 'dirty: leaving the document focuses the first unsaved widget in the document\'s order', async () => {
+	const wrapper = await mountWidgets( twoSidebarsData() );
+	await wrapper.find( '#sidebar-3 > .sidebar-name' ).trigger( 'click' );
+	for ( const id of [ 'search-4', 'search-2' ] ) {
+		await widgetOf( wrapper, id ).find( '.widget-top' ).trigger( 'click' );
+		await edit( wrapper, id, 'Changed' );
+	}
+	unload();
+	await settle();
+	expect( document.activeElement === widgetOf( wrapper, 'search-2' ).find( '.widget-content input' ).element ).toBe( true );
 } );

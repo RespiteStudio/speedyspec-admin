@@ -231,3 +231,10 @@ test( 'a wide widget takes the room it needs when opened in a narrow sidebar', a
 	await widget.find( '.widget-top' ).trigger( 'click' );
 	expect( [ opened, widget.element.style.marginLeft ] ).toEqual( [ '-130px', '' ] );
 } );
+
+test( 'unsavable: Enter in an old-style widget\'s form posts nothing', async () => {
+	const wrapper = await mountWidgets( withWidgets( [ { id: 'fixture_old', idBase: 'fixture_old', number: null, name: 'Old style', title: '', description: 'Old.', formHtml: '<p><input name="fixture_old_title" value=""></p>', noForm: false, width: null, height: null, error: false, savable: false } ] ) );
+	await widgetOf( wrapper, 'fixture_old' ).find( 'form' ).trigger( 'submit' );
+	await settle();
+	expect( api.calls ).toEqual( [] );
+} );

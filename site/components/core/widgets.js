@@ -16,6 +16,8 @@ export const stylesheets = [ 'widgets' ];
 
 const ROUTE = 'wp-admin/v1/widgets';
 const INACTIVE = 'wp_inactive_widgets';
+// The orphans retrieve_widgets() names: widgets.js refuses drops into them and removes one emptied.
+const ORPHANED = 'orphaned_widgets';
 // widgets.js opens a widget the chooser added, and says so, once the page has scrolled to it.
 export const ADDED_DELAY_MS = 250;
 
@@ -144,12 +146,30 @@ export default {
 			clear.enabled = list( layout.value[ INACTIVE ] ).length > 0;
 		}
 
-		/** An orphaned sidebar emptied by a move goes, as widgets.js removes it. */
+		/** An `orphaned_widgets*` sidebar emptied by a move goes, as widgets.js removes it. */
 		function dropEmptiedOrphan( id ) {
 			const sidebar = sidebarById( id );
-			if ( sidebar?.kind === 'orphan' && list( layout.value[ id ] ).length === 0 ) {
+			if ( sidebar?.kind === 'orphan' && sidebar.id.startsWith( ORPHANED ) && list( layout.value[ id ] ).length === 0 ) {
 				sidebar.gone = true;
 			}
+		}
+
+		/*
+		 * What a layout write sends: every sidebar shown, but not an orphaned one that is empty or
+		 * gone. Stored empty, WordPress no longer registers it for the screen, so naming it again
+		 * would refuse every later write; the server takes placed widgets out of the sidebars the
+		 * body does not name.
+		 */
+		function layoutBody( value ) {
+			const body = {};
+			for ( const [ id, ids ] of Object.entries( value ) ) {
+				const sidebar = sidebarById( id );
+				if ( sidebar?.kind === 'orphan' && ( sidebar.gone || list( ids ).length === 0 ) ) {
+					continue;
+				}
+				body[ id ] = [ ...list( ids ) ];
+			}
+			return body;
 		}
 
 		function toggleSidebar( sidebar ) {
@@ -162,8 +182,9 @@ export default {
 
 		// The unsaved widgets of the theme's sidebars open, the first one's first field focused.
 		function reveal( ids ) {
-			const theme = new Set( themeSidebars.value.map( ( sidebar ) => sidebar.id ) );
-			const shown = ids.map( ( id ) => widgets[ id ] ).filter( ( entry ) => entry && theme.has( sidebarOf( layout.value, entry.id ) ) );
+			// In the document's order: the first column's sidebars, then the second's.
+			const wanted = new Set( ids );
+			const shown = [ ...column( 1 ), ...column( 2 ) ].flatMap( ( sidebar ) => widgetsOf( sidebar.id ) ).filter( ( entry ) => wanted.has( entry.id ) );
 			for ( const entry of shown ) {
 				if ( ! entry.open ) {
 					entry.openRequest++;
@@ -260,7 +281,8 @@ export default {
 		}
 
 		async function saveWidget( entry, form ) {
-			if ( entry.busy || ( typeof form?.checkValidity === 'function' && ! form.checkValidity() ) ) {
+			// An old-style widget is not saved here (it has no Save; Enter in its form does nothing).
+			if ( entry.savable === false || entry.busy || ( typeof form?.checkValidity === 'function' && ! form.checkValidity() ) ) {
 				return;
 			}
 			const fields = serializeForm( form );
@@ -315,22 +337,35 @@ export default {
 			}
 		}
 
-		async function saveLayout( previous, sidebarId ) {
-			busySidebar.value = sidebarId;
-			try {
-				await api.post( ROUTE + '/layout', { sidebars: { ...layout.value } } );
-				recountInactive();
-			} catch ( error ) {
-				layout.value = previous;
-				for ( const sidebar of sidebars.value ) {
-					if ( sidebar.kind === 'orphan' && list( previous[ sidebar.id ] ).length > 0 ) {
-						sidebar.gone = false;
+		// Layout writes go one after the other; a failure puts the widgets back only when no newer
+		// layout is waiting to be stored.
+		let layoutQueue = Promise.resolve();
+		let layoutWrites = 0;
+		function saveLayout( previous, sidebarId ) {
+			const mine = ++layoutWrites;
+			const body = layoutBody( layout.value );
+			layoutQueue = layoutQueue.then( async () => {
+				busySidebar.value = sidebarId;
+				try {
+					await api.post( ROUTE + '/layout', { sidebars: body } );
+					recountInactive();
+				} catch ( error ) {
+					if ( mine === layoutWrites ) {
+						layout.value = previous;
+						for ( const sidebar of sidebars.value ) {
+							if ( sidebar.kind === 'orphan' && list( previous[ sidebar.id ] ).length > 0 ) {
+								sidebar.gone = false;
+							}
+						}
+					}
+					await failed( error, 'The widgets could not be arranged:' );
+				} finally {
+					if ( mine === layoutWrites ) {
+						busySidebar.value = null;
 					}
 				}
-				await failed( error, 'The widgets could not be arranged:' );
-			} finally {
-				busySidebar.value = null;
-			}
+			} );
+			return layoutQueue;
 		}
 
 		async function clearInactive() {

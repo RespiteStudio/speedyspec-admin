@@ -139,14 +139,15 @@ test( 'chooser: a closed sidebar opens for the widget added to it', async () => 
 	expect( [ wrapper.find( '#sidebar-2' ).element.closest( '.widgets-holder-wrap' ).classList.contains( 'closed' ), shownIn( wrapper, 'sidebar-2' ), api.calls[ 0 ].payload.position ] ).toEqual( [ false, [ 'search-3' ], 0 ] );
 } );
 
-test( 'chooser: a single widget is placed without its number and hidden among the available ones', async () => {
+test( 'chooser: a single widget is placed without its number and hidden among the available ones; widget-added without a form', async () => {
+	const seen = recordJQuery();
 	api.respondWith( async () => ( { widget: { id: 'fixture_old', idBase: 'fixture_old', number: null, name: 'Old', title: '', description: 'Old.', formHtml: null, noForm: true, width: null, height: null, error: false, savable: false }, sidebars: {} } ) );
 	const single = { idBase: 'fixture_old', id: 'fixture_old', name: 'Old', description: 'Old.', multi: false, number: null, hidden: false, formHtml: null, noForm: true, width: null, height: null, error: false, savable: false };
 	const wrapper = await mountWidgets( widgetsData( { available: [ single ] } ) );
 	await availableOf( wrapper, 'fixture_old' ).find( '.widget-top' ).trigger( 'click' );
 	await wrapper.find( '.widgets-chooser-add' ).trigger( 'click' );
 	await settle();
-	expect( [ widgetOf( wrapper, 'fixture_old' ).attributes( 'id' ), availableOf( wrapper, 'fixture_old' ).element.style.display, api.calls[ 0 ].payload.number, api.calls[ 0 ].payload.idBase ] ).toEqual( [ 'new-widget-1_fixture_old', 'none', 0, 'fixture_old' ] );
+	expect( [ widgetOf( wrapper, 'fixture_old' ).attributes( 'id' ), availableOf( wrapper, 'fixture_old' ).element.style.display, api.calls[ 0 ].payload.number, api.calls[ 0 ].payload.idBase, seen ] ).toEqual( [ 'new-widget-1_fixture_old', 'none', 0, 'fixture_old', [ [ 'widget-added', [ 'new-widget-1_fixture_old' ] ] ] ] );
 } );
 
 test( 'chooser: a failed add is said and takes the widget away again', async () => {

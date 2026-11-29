@@ -8,8 +8,10 @@ import { onBeforeUnmount, onMounted, reactive } from 'vue';
  *   pointer moves 2 pixels (`distance: 2`), and the click that ends it does nothing.
  * - An available widget dropped on a sidebar is added there; a widget of a sidebar dropped on a
  *   sidebar moves there, or back on Available Widgets is deleted ("Deactivate %s" shows while it
- *   is over it). Nothing is dropped into an orphaned sidebar from elsewhere (the sortable's
- *   `receive`).
+ *   is over it). Nothing is dropped into an `orphaned_widgets*` sidebar from elsewhere (the
+ *   sortable's `receive`); the orphans the screen registers under their old IDs take drops.
+ * - While a drag is under way the document selects no text and pans nothing (`user-select` and
+ *   `touch-action` none).
  * - A closed sidebar opens while a widget is over it, and closes again when the widget leaves
  *   without being dropped (`hoveredSidebar`, closeSidebar()).
  *
@@ -40,7 +42,8 @@ export function dropAt( point, zones, source ) {
 		if ( ! inside( point, zone.rect ) ) {
 			continue;
 		}
-		if ( zone.kind === 'orphan' && ! ( source?.from === 'sidebar' && source.sidebar === zone.id ) ) {
+		// As the sortable's `receive`: only the `orphaned_widgets*` sidebars refuse widgets from elsewhere.
+		if ( String( zone.id ).startsWith( 'orphaned_widgets' ) && ! ( source?.from === 'sidebar' && source.sidebar === zone.id ) ) {
 			return null;
 		}
 		const items = ( Array.isArray( zone.items ) ? zone.items : [] ).filter( ( item ) => item.id !== source?.id );
@@ -92,7 +95,32 @@ export function useWidgetDrag( { root, onDrop, onHover = () => {} } ) {
 	let start = null;
 	let suppress = false;
 
+	const FROZEN = [ 'user-select', 'touch-action' ];
+	let saved = null;
+	function freeze( on ) {
+		const style = globalThis.document?.documentElement?.style;
+		if ( ! style?.setProperty ) {
+			return;
+		}
+		if ( on && saved === null ) {
+			saved = FROZEN.map( ( name ) => [ name, style.getPropertyValue( name ) ] );
+			for ( const name of FROZEN ) {
+				style.setProperty( name, 'none' );
+			}
+		} else if ( ! on && saved !== null ) {
+			for ( const [ name, value ] of saved ) {
+				if ( value === '' ) {
+					style.removeProperty( name );
+				} else {
+					style.setProperty( name, value );
+				}
+			}
+			saved = null;
+		}
+	}
+
 	function reset( dropped = null ) {
+		freeze( false );
 		start = null;
 		state.active = false;
 		state.source = null;
@@ -137,6 +165,7 @@ export function useWidgetDrag( { root, onDrop, onHover = () => {} } ) {
 				return;
 			}
 			state.active = true;
+			freeze( true );
 			state.source = start.source;
 			state.offsetX = start.offsetX;
 			state.offsetY = start.offsetY;

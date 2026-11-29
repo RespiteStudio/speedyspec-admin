@@ -101,6 +101,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/sites.js',
 	'site/components/core/sites/',
 	'site/components/core/sites-confirm.js',
+	// Add Site (network/site-new.php).
+	'site/components/core/site-new.js',
+	'site/components/core/site-new/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

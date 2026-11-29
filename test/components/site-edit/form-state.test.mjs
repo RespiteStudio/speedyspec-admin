@@ -17,7 +17,7 @@ const OPTIONS = [
 test( 'the classic form\'s fields: the posted rows in order with their values, the quota in place of its row', () => {
 	expect( Object.entries( classicFields( OPTIONS, initialValues( OPTIONS ), { value: '7' } ) ) ).toEqual( [
 		[ 'blogname', 'Tom & Jerry <b>"</b>' ],
-		[ 'detached_lines', 'x &amp;\ny' ],
+		[ 'detached_lines', 'x &amp;\r\ny' ],
 		[ 'blog_upload_space', '7' ],
 		[ 'detached_string', 'a & b <c> &' ],
 	] );
@@ -39,4 +39,10 @@ test( 'the classic form\'s fields: without the quota, no blog_upload_space beyon
 test( 'initialValues: each posted row\'s value, by name', () => {
 	expect( initialValues( OPTIONS ) ).toEqual( { blogname: 'Tom & Jerry <b>"</b>', detached_lines: 'x &amp;\ny', blog_upload_space: '7', detached_string: 'a & b <c> &' } );
 	expect( initialValues( null ) ).toEqual( {} );
+} );
+
+test( 'a textarea\'s line breaks are posted as CRLF, typed LF, CR or CRLF alike; an input\'s value as it is', () => {
+	const fields = classicFields( OPTIONS, { ...initialValues( OPTIONS ), detached_lines: 'a\nb\rc\r\nd', blogname: 'x' } );
+	expect( fields.detached_lines ).toBe( 'a\r\nb\r\nc\r\nd' );
+	expect( fields.blogname ).toBe( 'x' );
 } );

@@ -83,7 +83,7 @@ test( 'posts the request: the classic form\'s option fields with the typed value
 	expect( posts() ).toEqual( [ { method: 'POST', route: SETTINGS_ROUTE, payload: { option: {
 		siteurl: 'http://localhost:8891/detached-s-0e7e5e57-edit',
 		blogname: 'Renamed',
-		detached_lines: 'one &amp;\ntwo',
+		detached_lines: 'one &amp;\r\ntwo',
 		blog_upload_space: '12',
 	} } } ] );
 	expect( Object.keys( posts()[ 0 ].payload.option ) ).toEqual( [ 'siteurl', 'blogname', 'detached_lines', 'blog_upload_space' ] );

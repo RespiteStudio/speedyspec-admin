@@ -3,9 +3,9 @@ import api from '@wp-admin/api';
 import LegacyHtml from '../../kit/LegacyHtml.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import Format from './dashboard-parts/format.js';
-import { DieError, brokenText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, brokenText, queryRoute, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 import PluginNote from './list-table-parts/plugin-note.js';
-import { chooseMode, chooseUser, choiceOf, deleteRoute, deletionBody } from './network-users-delete/form-state.js';
+import { chooseMode, chooseUser, choiceOf, deletionBody } from './network-users-delete/form-state.js';
 
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const object = ( value ) => ( value && typeof value === 'object' && ! Array.isArray( value ) ? value : null );
@@ -31,8 +31,8 @@ export const siteHref = ( url ) => ( typeof url === 'string' && /^https?:\/\//i.
  * WordPress decides who is listed, on which sites, the content, whom it may go to and where the
  * confirmation leads. The page keeps the choices (choosing a user checks Attribute and "Select a
  * user" unchecks it, as common.js does), sends the data's DELETE with the body classic's form
- * posts (network-users-delete/form-state.js), and follows the answer. The browser checks the
- * required radios before the form submits. A failed request is WordPress's message in a page
+ * posts (network-users-delete/form-state.js) in its query (page-chrome.js queryRoute()), and
+ * follows the answer. The browser checks the required radios before the form submits. A failed request is WordPress's message in a page
  * notice that takes the focus, and the choices are kept. Logins and site names are text; the
  * legends and the refusal are inline markup (kit/InlineMarkup).
  */
@@ -65,7 +65,7 @@ export default {
 			sending.value = true;
 			let answer;
 			try {
-				answer = await api.del( deleteRoute( given.route, deletionBody( props.data, choices.value ) ) );
+				answer = await api.del( queryRoute( given.route, deletionBody( props.data, choices.value ) ) );
 			} catch ( error ) {
 				if ( sent === generation ) {
 					sending.value = false;

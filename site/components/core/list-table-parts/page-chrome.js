@@ -76,6 +76,48 @@ export function contextRoute( route, context ) {
 	return route + ( route.includes( '?' ) ? '&' : '?' ) + 'context=' + context;
 }
 
+/** Appends `value` to `params` under `name`, a list as `name[]` and an object as `name[key]`. */
+function appendParam( params, name, value ) {
+	if ( value === null || value === undefined ) {
+		return;
+	}
+	if ( Array.isArray( value ) ) {
+		for ( const entry of value ) {
+			appendParam( params, name + '[]', entry );
+		}
+		return;
+	}
+	if ( typeof value === 'object' ) {
+		for ( const [ key, entry ] of Object.entries( value ) ) {
+			appendParam( params, name + '[' + key + ']', entry );
+		}
+		return;
+	}
+	params.append( name, String( value ) );
+}
+
+/**
+ * A route with a body in its query, for a request that sends no body (`api.del()`): each field
+ * rides in the route after any query it has, a list as `name[]` and an object as `name[key]`
+ * (nested as deep as it goes), as PHP reads a query string into the request's parameters. A
+ * null or undefined field is left out. Pure. Additive, beside contextRoute(): the confirmations
+ * of All Sites and of the network Users list send their DELETE through it.
+ *
+ * @param {string} route The route, e.g. `wp-admin/v1/network/users?context=network`.
+ * @param {object} body  The fields.
+ * @return {string} The route.
+ */
+export function queryRoute( route, body ) {
+	const params = new URLSearchParams();
+	const fields = body && typeof body === 'object' && ! Array.isArray( body ) ? body : {};
+	for ( const [ name, value ] of Object.entries( fields ) ) {
+		appendParam( params, name, value );
+	}
+	const qs = params.toString();
+	const base = String( route ?? '' );
+	return qs ? base + ( base.includes( '?' ) ? '&' : '?' ) + qs : base;
+}
+
 /**
  * Opens where an answer leads (`{ redirect, location }`): through the router, then the page is
  * read again when the target is the address shown (the router keeps an address it already

@@ -5,7 +5,7 @@
 // `delete[site][user]=delete` and no `blog` field, so classic's `dodelete` acts on it through
 // wpmu_delete_user() alone (Review Focus 5).
 import { expect, test } from '@jest/globals';
-import { chooseMode, chooseUser, deleteRoute, deletionBody } from '../../../site/components/core/network-users-delete/form-state.js';
+import { chooseMode, chooseUser, deletionBody } from '../../../site/components/core/network-users-delete/form-state.js';
 import { deleteData, site, user } from './data.mjs';
 
 /**
@@ -88,17 +88,4 @@ test( 'the classic form\'s fields: a choice for a site or user the data does not
 	const body = deletionBody( data, chooseMode( choices, 2, 99, 'delete' ) );
 	expect( Object.keys( body.blogs ).sort() ).toEqual( [ '2', '3' ] );
 	expect( Object.keys( body.blogs[ 2 ] ) ).toEqual( [ '7' ] );
-} );
-
-test( 'deleteRoute: the body rides in the DELETE route\'s query, nested as PHP reads it', () => {
-	const route = deleteRoute( 'wp-admin/v1/network/users?context=network', { users: [ 7, 8 ], blogs: { 2: { 7: { mode: 'reassign', reassign: 22 } } } } );
-	const [ path, qs ] = route.split( '?' );
-	expect( path ).toBe( 'wp-admin/v1/network/users' );
-	expect( [ ...new URLSearchParams( qs ) ] ).toEqual( [
-		[ 'context', 'network' ],
-		[ 'users[]', '7' ],
-		[ 'users[]', '8' ],
-		[ 'blogs[2][7][mode]', 'reassign' ],
-		[ 'blogs[2][7][reassign]', '22' ],
-	] );
 } );

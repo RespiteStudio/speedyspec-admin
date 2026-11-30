@@ -2,48 +2,19 @@ import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import api from '@wp-admin/api';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import { adminHref } from './dashboard-parts/links.js';
-import { DieError, brokenText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, brokenText, queryRoute, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const object = ( value ) => ( value && typeof value === 'object' && ! Array.isArray( value ) ? value : null );
 
-/** Appends `value` to `params` under `name`, a list as `name[]` and an object as `name[key]`. */
-function appendParam( params, name, value ) {
-	if ( value === null || value === undefined ) {
-		return;
-	}
-	if ( Array.isArray( value ) ) {
-		for ( const entry of value ) {
-			appendParam( params, name + '[]', entry );
-		}
-		return;
-	}
-	if ( typeof value === 'object' ) {
-		for ( const [ key, entry ] of Object.entries( value ) ) {
-			appendParam( params, name + '[' + key + ']', entry );
-		}
-		return;
-	}
-	params.append( name, String( value ) );
-}
-
 /**
  * The route of a DELETE request with its body in the query: `api.del()` sends no body, so each
- * field rides in the route, a list as `name[]` and an object as `name[key]`, as PHP reads a query
- * string into the request's parameters. Pure.
+ * field rides in the route (page-chrome.js queryRoute()). Pure.
  *
  * @param {{route: string, body: object}} request The request WordPress described.
  * @return {string} The route.
  */
-export function deleteRoute( request ) {
-	const params = new URLSearchParams();
-	for ( const [ name, value ] of Object.entries( object( request?.body ) ?? {} ) ) {
-		appendParam( params, name, value );
-	}
-	const qs = params.toString();
-	const route = String( request?.route ?? '' );
-	return qs ? route + ( route.includes( '?' ) ? '&' : '?' ) + qs : route;
-}
+export const deleteRoute = ( request ) => queryRoute( request?.route, object( request?.body ) ?? {} );
 
 /** The request of the data when it can be sent: a `POST` or a `DELETE` with a route. Pure. */
 export const sendable = ( request ) => ( request && typeof request.route === 'string' && request.route !== '' && ( request.method === 'POST' || request.method === 'DELETE' ) ? request : null );

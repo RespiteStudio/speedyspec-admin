@@ -129,7 +129,7 @@ before( async () => {
 			if ( req.url.startsWith( '/wp-json/wp-admin/v1/sites' ) ) {
 				sitesCalls++;
 				res.setHeader( 'Content-Type', 'application/json' );
-				const body = sitesBodyFor ? sitesBodyFor( req.headers.cookie ) : sitesBody;
+				const body = sitesBodyFor ? sitesBodyFor( req.headers.cookie, req.url ) : sitesBody;
 				return setTimeout( () => res.end( body ), sitesDelay );
 			}
 			hits++;
@@ -660,6 +660,26 @@ test( 'site entries are validated before they are cached: a bad id or home is ne
 		const res = await get( id );
 		assert.equal( res.status, 404, String( id ) );
 		assert.deepEqual( JSON.parse( res.body ), { code: 'admin_unknown_site' } );
+	}
+} );
+
+test( 'an unknown site is asked for by id, so a super admin reaches a site they are no member of', async () => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir } );
+	const port = await listen( server );
+	const asked = [];
+	// WordPress lists only the user's own sites, and adds site 7 when it is asked for and the user may
+	// enter it (classic admin.php lets a super admin into every site).
+	sitesBodyFor = ( cookie, url ) => {
+		asked.push( url );
+		return new URL( url, 'http://x' ).searchParams.get( 'include' ) === '7' ? JSON.stringify( [ { id: 7, home: home3() } ] ) : '[]';
+	};
+	try {
+		const res = await request( port, { url: '/sites/7/wp-admin/admin-ajax.php', headers: { cookie: 'u=super', 'x-wp-nonce': 'n' } } );
+		assert.equal( res.status, 200 );
+		assert.deepEqual( asked.map( ( url ) => new URL( url, 'http://x' ).searchParams.get( 'include' ) ), [ '7' ] );
+	} finally {
+		sitesBodyFor = null;
+		await close( server );
 	}
 } );
 

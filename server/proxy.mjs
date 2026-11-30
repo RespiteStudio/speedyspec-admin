@@ -151,7 +151,9 @@ export function createServer( config ) {
 		// The same error is met, and answered, by the first static request.
 	}
 
-	function fetchSites( req ) {
+	// `id` is the site the request is for: WordPress adds it to the user's own sites when the user may
+	// enter it without being a member (a super admin may enter every site, as in classic admin.php).
+	function fetchSites( req, id ) {
 		return new Promise( ( resolve ) => {
 			const headers = { ...secretHeaders, accept: 'application/json' };
 			for ( const h of [ 'cookie', 'x-wp-nonce', 'authorization' ] ) {
@@ -159,7 +161,7 @@ export function createServer( config ) {
 					headers[ h ] = req.headers[ h ];
 				}
 			}
-			const out = upstreamRequest( { method: 'GET', path: '/wp-json/wp-admin/v1/sites', headers, host: hostOverride || upstream.host } );
+			const out = upstreamRequest( { method: 'GET', path: '/wp-json/wp-admin/v1/sites?include=' + id, headers, host: hostOverride || upstream.host } );
 			const timer = setTimeout( () => out.destroy(), timeoutMs );
 			const done = ( value ) => {
 				clearTimeout( timer );
@@ -254,10 +256,11 @@ export function createServer( config ) {
 		if ( ! stale && isUnknown( negKey ) ) {
 			return;
 		}
-		if ( ! inflight.has( who ) ) {
-			inflight.set( who, fetchSites( req ).finally( () => inflight.delete( who ) ) );
+		// One lookup at a time per credential and site: the answer depends on the site asked for.
+		if ( ! inflight.has( negKey ) ) {
+			inflight.set( negKey, fetchSites( req, id ).finally( () => inflight.delete( negKey ) ) );
 		}
-		const list = await inflight.get( who );
+		const list = await inflight.get( negKey );
 		for ( const raw of list ?? [] ) {
 			const site = validSite( raw );
 			if ( site ) {

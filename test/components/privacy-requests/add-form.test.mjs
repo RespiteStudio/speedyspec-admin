@@ -121,3 +121,30 @@ test( 'a failed answer: WordPress unreachable says so', async () => {
 	await send( wrapper, 'kept@example.org' );
 	expect( wrapper.record.notices.map( ( notice ) => notice.message ) ).toEqual( [ 'WordPress cannot be reached right now. Please try again in a moment.' ] );
 } );
+
+test( 'in flight: while Send Request waits, a second submit (a double Enter) posts nothing, and Send Request is marked disabled', async () => {
+	let release;
+	api.respondWith( () => new Promise( ( resolve ) => {
+		release = resolve;
+	} ) );
+	const wrapper = await mountRequests();
+	await send( wrapper, 'new@example.org' );
+	await wrapper.find( 'form.wp-privacy-request-form' ).trigger( 'submit' );
+	await settle();
+	const submit = wrapper.find( 'form.wp-privacy-request-form #submit' );
+	expect( [ api.calls.length, submit.classes(), submit.attributes( 'aria-disabled' ) ] ).toEqual( [ 1, [ 'button', 'disabled' ], 'true' ] );
+	release( { notices: [], list: listData( EXPORT ) } );
+	await settle();
+	expect( [ submit.classes(), submit.attributes( 'aria-disabled' ) ] ).toEqual( [ [ 'button' ], undefined ] );
+} );
+
+test( 'in flight: after a failed Send Request the form sends again', async () => {
+	api.respondWith( async () => {
+		throw apiError( 'Fixture failure.', { status: 500, code: 'fixture_failure' } );
+	} );
+	const wrapper = await mountRequests();
+	await send( wrapper, 'new@example.org' );
+	await wrapper.find( 'form.wp-privacy-request-form' ).trigger( 'submit' );
+	await settle();
+	expect( api.calls.length ).toBe( 2 );
+} );

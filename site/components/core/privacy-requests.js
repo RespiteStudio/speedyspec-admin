@@ -144,10 +144,20 @@ export default {
 			}, ( error ) => failed( error, what ) );
 		}
 
-		function send( { user, confirm } ) {
-			return write( ROUTE, { type: type.value, user, confirm }, 'Could not add the request:', () => {
-				resets.value++;
-			} );
+		// Send Request in flight: a second submit sends nothing until the answer (or failure) is in.
+		const sending = ref( false );
+		async function send( { user, confirm } ) {
+			if ( sending.value ) {
+				return;
+			}
+			sending.value = true;
+			try {
+				await write( ROUTE, { type: type.value, user, confirm }, 'Could not add the request:', () => {
+					resets.value++;
+				} );
+			} finally {
+				sending.value = false;
+			}
 		}
 
 		function applyBulk( value ) {
@@ -185,7 +195,7 @@ export default {
 		const runOf = ( id ) => runner.states[ id ] ?? null;
 
 		return {
-			pageFailed, shown, headings, items, columns, labels, selected, bulkValue, notices, dismissed, resets, searchForm,
+			pageFailed, shown, headings, items, columns, labels, selected, bulkValue, notices, dismissed, resets, sending, searchForm,
 			send, applyBulk, act, onSearch, runOf, noticeType, text,
 			phaseOf: ( id, action ) => runner.phaseOf( id, action ),
 			progressOf: ( id, action ) => runOf( id )?.actions?.[ action ]?.progress ?? '',
@@ -204,7 +214,7 @@ export default {
 
 			<div class="wp-admin-privacy-requests-notices"><template v-for="( notice, index ) in notices" :key="index"><div v-if="! dismissed.includes( index )" :id="notice.code ? 'setting-error-' + notice.code : null" :class="[ 'notice', 'notice-' + noticeType( notice.type ), 'settings-error', 'is-dismissible' ]"><p><strong><InlineMarkup :html="notice.markup" /></strong></p><button type="button" class="notice-dismiss" @click="dismissed.push( index )"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button></div></template></div>
 
-			<AddForm :form="form" :resets="resets" @send="send" />
+			<AddForm :form="form" :resets="resets" :sending="sending" @send="send" />
 			<hr />
 
 			<Contracted id="core/list-table-views" :views="shown.views ?? []" :views-html="shown.viewsHtml ?? null" :heading="headings.views ?? null" />

@@ -100,6 +100,8 @@ export const CORE_PAGE_PATHS = [
 	// WordPress Updates (update-core.php, updates.js's leave warning).
 	'site/components/core/update-core.js',
 	'site/components/core/update-core/',
+	// The update.php actions (update.php, the upgrader skins' texts).
+	'site/components/core/update-package.js',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

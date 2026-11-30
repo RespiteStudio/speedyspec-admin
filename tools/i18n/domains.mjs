@@ -76,6 +76,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/user-edit.js',
 	'site/components/core/user-edit/',
 	'site/components/core/authorize-application.js',
+	// The About pages (about.php, credits.php, freedoms.php, privacy.php, contribute.php).
+	'site/components/core/about.js',
+	'site/components/core/about/',
 	// The Connection Information dialog (request_filesystem_credentials()) and the plugin information
 	// dialog (install_plugin_information()), shared by the Plugins pages.
 	'site/components/core/filesystem-credentials.js',
@@ -97,6 +100,12 @@ export const CORE_PAGE_PATHS = [
 	// The Theme and Plugin File Editors (theme-editor.php, plugin-editor.php, wp_print_file_editor_templates(), theme-plugin-editor.js).
 	'site/components/core/file-editor.js',
 	'site/components/core/file-editor/',
+	// Menus (nav-menus.php, Walker_Nav_Menu_Edit, nav-menu.js).
+	'site/components/core/nav-menus.js',
+	'site/components/core/nav-menus/',
+	// Widgets (widgets-form.php, wp_widget_control(), widgets.js).
+	'site/components/core/widgets.js',
+	'site/components/core/widgets/',
 	// Site Health (site-health.php, its tmpl-health-check-issue template, site-health.js).
 	'site/components/core/site-health.js',
 	'site/components/core/site-health/',

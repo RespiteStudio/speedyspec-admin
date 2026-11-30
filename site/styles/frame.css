@@ -267,6 +267,14 @@
 	display: contents;
 }
 
+/*
+ * Menus (components/core/nav-menus/drag.js): the items are dragged with pointer events from
+ * their handles, so a touch there drags the item instead of panning the page.
+ */
+#menu-to-edit .menu-item-handle {
+	touch-action: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

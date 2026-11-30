@@ -78,7 +78,7 @@ msgstr ""
 msgid "Dismiss this notice."
 msgstr ""
 
-#: site/runtime/PageHost.js:251
+#: site/runtime/PageHost.js:281
 #: site/runtime/Shell.js:26
 msgid "Error"
 msgstr ""
@@ -206,6 +206,10 @@ msgstr ""
 msgid "The media files could not be loaded."
 msgstr ""
 
+#: site/components/core/nav-menus.js:366
+msgid "The menus could not be loaded."
+msgstr ""
+
 #: site/components/core/plugin-install.js:465
 #: site/components/core/plugins.js:507
 msgid "The plugins could not be loaded."
@@ -246,6 +250,10 @@ msgstr ""
 msgid "The users could not be loaded."
 msgstr ""
 
+#: site/components/core/widgets.js:638
+msgid "The widgets could not be loaded."
+msgstr ""
+
 #: site/components/core/options-general.js:144
 #: site/components/core/options-general.js:149
 msgid "This address is set in the site configuration file and cannot be changed here."
@@ -279,7 +287,7 @@ msgstr ""
 msgid "This screen does not save the fields plugins add to this form."
 msgstr ""
 
-#: site/runtime/PageHost.js:221
+#: site/runtime/PageHost.js:225
 msgid "This screen is not available yet."
 msgstr ""
 

@@ -92,9 +92,12 @@ export default {
 		const hiddenColumns = ref( [] );
 		const locationsChanged = ref( false );
 
+		// How many times the editor was shown afresh (a read, or a write's answer).
+		let resets = 0;
 		function display( next, notices = null ) {
 			shown.value = next;
 			locationsChanged.value = false;
+			resets++;
 			editor.reset( isObject( next?.menu ) ? next.menu : null );
 			const options = isObject( next?.screenOptions ) ? next.screenOptions : {};
 			hiddenBoxes.value = list( options.boxes ).filter( ( box ) => box?.hidden === true ).map( ( box ) => box.id );
@@ -230,9 +233,15 @@ export default {
 			if ( ! menu.value || addNew.value ) {
 				return false;
 			}
+			const before = resets;
 			try {
 				const answer = await api.post( ROUTE + '/items', { menu: Number( menu.value.id ) || 0, items: list( items ) } );
 				await editor.addItems( list( answer?.items ), { top } );
+				// A Save answered while the add was on its way showed the menu afresh, unchanged:
+				// the new pending items are a change it did not store.
+				if ( resets !== before && list( answer?.items ).length > 0 ) {
+					editor.touch();
+				}
 				return true;
 			} catch ( error ) {
 				await failed( error, 'The menu items could not be added:' );

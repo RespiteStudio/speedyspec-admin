@@ -34,6 +34,12 @@
  * - `metaBoxes` (the Add menu items boxes, in order: `{ id, title, kind, open, hidden, panel |
  *   html }`), `locationsTable` (on the Locations tab: `{ intro, rows, afterHtml }`): see
  *   wp_admin_get_nav_menus_page(); shown by the left column and the Locations tab.
+ * - Each of `locationsTable.rows`, in the order the theme registers its locations: `{ key, label,
+ *   assigned, options: [ { id, name } ], editPath, newPath }`: `key` the location's slug, `label`
+ *   its name (text), `assigned` the ID of the menu that holds it (0 for none), `options` every menu
+ *   the select offers (`name` text, cut to 40 characters as classic), `editPath` the edit address
+ *   of the menu WordPress has stored for it (relative to the admin, or null) and `newPath` Use new
+ *   menu's address (`nav-menus.php?action=edit&menu=0&use-location=<key>`).
  * - A box's `panel` (also the answer of `GET nav-menus/meta-box`, see
  *   wp_admin_nav_menu_meta_box_panel()): `{ box, kind ('post_type' or 'taxonomy'), tabs: [ { key,
  *   label, region } ], current, items, pagination (null, or `{ current, total }`), specials: [ {

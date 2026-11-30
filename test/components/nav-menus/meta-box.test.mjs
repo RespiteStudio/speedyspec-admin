@@ -9,7 +9,7 @@ import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import { pageLinks } from '../../../site/components/core/nav-menus/meta-box.js';
-import { BOXES, LABELS, addNewData, apiError, boxItem, editor, item, loadContracts, menusData, mountMenus, pageItem, postTypePanel, settle, shownItems, taxonomyPanel } from './data.mjs';
+import { BOXES, LABELS, addNewData, apiError, boxItem, clickSave, editor, item, loadContracts, menusData, mountMenus, pageItem, postTypePanel, settle, shownItems, taxonomyPanel } from './data.mjs';
 
 const ITEMS_ROUTE = 'wp-admin/v1/nav-menus/items';
 const BOX_ROUTE = 'wp-admin/v1/nav-menus/meta-box';
@@ -358,6 +358,27 @@ describe( 'one location', () => {
 		await settle();
 		expect( [ once, api.calls ] ).toEqual( [ 2, [] ] );
 	} );
+
+	test( 'only once: an Add to Menu click while the on-load read is pending posts nothing more', async () => {
+		let answerRead = () => {};
+		api.respondWith( ( method, route ) => {
+			if ( route === BOX_ROUTE ) {
+				return new Promise( ( resolve ) => {
+					answerRead = () => resolve( allPages() );
+				} );
+			}
+			return Promise.resolve( { items: [ item( 71, { title: 'Home', label: 'Home', pending: true } ) ] } );
+		} );
+		const wrapper = await mountMenus( oneLocation() );
+		await wrapper.find( '#submit-posttype-page' ).trigger( 'click' );
+		await settle();
+		const postsWhileReading = api.calls.filter( ( call ) => call.method === 'POST' ).length;
+		answerRead();
+		await settle();
+		const postsAfterRead = api.calls.filter( ( call ) => call.method === 'POST' ).length;
+		await settle();
+		expect( [ postsWhileReading, postsAfterRead, api.calls.filter( ( call ) => call.method === 'POST' ).length, api.calls.filter( ( call ) => call.method === 'GET' ).length ] ).toEqual( [ 0, 1, 1, 1 ] );
+	} );
 } );
 
 describe( 'changes', () => {
@@ -381,5 +402,28 @@ describe( 'changes', () => {
 		await wrapper.find( '#submit-posttype-page' ).trigger( 'click' );
 		await settle();
 		expect( [ record.notices.map( ( notice ) => notice.message ), record.dirty.at( -1 ) ] ).toEqual( [ [ 'Fixture failure.' ], true ] );
+	} );
+
+	test( 'an add answered after a Save\'s answer reset the editor leaves the menu changed', async () => {
+		let answerAdd = () => {};
+		api.respondWith( ( method, route ) => {
+			if ( route === ITEMS_ROUTE ) {
+				return new Promise( ( resolve ) => {
+					answerAdd = () => resolve( { items: [ pageItem( 72, 8, { title: 'Eight', label: 'Eight', pending: true } ) ] } );
+				} );
+			}
+			return Promise.resolve( { notices: [], page: withBoxes() } );
+		} );
+		const record = ( await import( './data.mjs' ) ).host();
+		const wrapper = await mountMenus( withBoxes(), record );
+		await checks( wrapper, '#pagechecklist-most-recent' )[ 1 ].setValue( true );
+		await wrapper.find( '#submit-posttype-page' ).trigger( 'click' );
+		await settle();
+		await clickSave( wrapper );
+		await settle();
+		const afterSave = record.dirty.at( -1 );
+		answerAdd();
+		await settle();
+		expect( [ afterSave, shownItems( wrapper ).map( ( [ id ] ) => id ).includes( 72 ), record.dirty.at( -1 ) ] ).toEqual( [ false, true, true ] );
 	} );
 } );

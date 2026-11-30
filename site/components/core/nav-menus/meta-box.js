@@ -303,18 +303,20 @@ export default {
 			if ( adding.value ) {
 				return;
 			}
-			let entries = itemsOf( current.value ).filter( ( entry, at ) => checked.value.has( current.value + ':' + at ) );
-			if ( entries.length === 0 && props.oneLocation && name === 'page' ) {
-				if ( ! panels.all ) {
-					await read( 'all', { paged: 1 } );
-				}
-				entries = itemsOf( 'all' );
-			}
-			if ( entries.length === 0 ) {
-				return;
-			}
+			// Busy from the first step: a click while the one-location case reads View All adds
+			// nothing more.
 			adding.value = true;
 			try {
+				let entries = itemsOf( current.value ).filter( ( entry, at ) => checked.value.has( current.value + ':' + at ) );
+				if ( entries.length === 0 && props.oneLocation && name === 'page' ) {
+					if ( ! panels.all ) {
+						await read( 'all', { paged: 1 } );
+					}
+					entries = itemsOf( 'all' );
+				}
+				if ( entries.length === 0 ) {
+					return;
+				}
 				if ( await props.add( entries.map( itemOf ), { top: entries.some( ( entry ) => entry.addToTop === true ) } ) ) {
 					clearChecks();
 				}

@@ -206,7 +206,7 @@ msgstr ""
 msgid "The media files could not be loaded."
 msgstr ""
 
-#: site/components/core/nav-menus.js:351
+#: site/components/core/nav-menus.js:360
 msgid "The menus could not be loaded."
 msgstr ""
 
@@ -250,7 +250,7 @@ msgstr ""
 msgid "The users could not be loaded."
 msgstr ""
 
-#: site/components/core/widgets.js:565
+#: site/components/core/widgets.js:608
 msgid "The widgets could not be loaded."
 msgstr ""
 

@@ -116,7 +116,8 @@ export function useUpdatesQueue( credentials ) {
  * @return {{run: import('vue').ShallowRef<object|null>, shown: import('vue').ComputedRef<object|null>, start: Function, reset: Function}}
  *         `run`: null, or the run: `{ phase: 'running'|'done'|'failed', state, completeActions }`
  *         for plugins and themes, `{ phase, pending, results, log, lines }` for translations;
- *         `shown`: the section to show (the last answer's, else the data's); `start( what )`: for
+ *         `shown`: the section to show and run from (the last answer's, kept until new data;
+ *         else the data's); `start( what )`: for
  *         plugins and themes the submitted keys, for translations translationBody()'s fields;
  *         `reset()`: the run and the answers' section go (new data).
  */
@@ -140,7 +141,8 @@ export function useSectionRun( { section, kind, queue, labels, host } ) {
 	// Plugins and themes ---------------------------------------------------------------------------
 
 	const meta = KINDS[ kind ];
-	const itemsOf = () => list( unref( section )?.items );
+	// The rows shown: the last answer's section, until new data comes (reset()).
+	const itemsOf = () => list( shown.value?.items );
 	const slugOf = ( item ) => ( kind === 'plugins' ? text( item?.details?.slug ) : rowKey( kind, item ) );
 
 	function setState( change ) {
@@ -228,7 +230,6 @@ export function useSectionRun( { section, kind, queue, labels, host } ) {
 			return false;
 		}
 		const at = ++generation;
-		fresh.value = undefined;
 		run.value = {
 			phase: 'running',
 			state: runState( chosen.map( ( item ) => ( { key: rowKey( kind, item ), name: text( item.name ) } ) ) ),
@@ -244,13 +245,12 @@ export function useSectionRun( { section, kind, queue, labels, host } ) {
 	// Translations ---------------------------------------------------------------------------------
 
 	function startTranslations( fields ) {
-		const request = unref( section )?.request;
+		const request = shown.value?.request;
 		if ( routeOf( request ) === '' ) {
 			return false;
 		}
 		const at = ++generation;
 		const checked = list( fields?.checked );
-		fresh.value = undefined;
 		run.value = {
 			phase: 'running',
 			pending: itemsOf().filter( ( item ) => checked.includes( item?.id ) ).map( ( item ) => ( { id: item.id, name: text( item.name ), language: text( item.language ) } ) ),

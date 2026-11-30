@@ -140,6 +140,23 @@ test( 'sequential: two plugins update one after the other; the second\'s error s
 	expect( wrapper.findAll( '#update-plugins-table tbody tr' ).map( ( row ) => row.find( 'strong' ).text() ) ).toEqual( [ 'Offer' ] );
 } );
 
+test( 'sequential: a second run whose answer carries no section keeps the rows the first answer left (the updated plugin is not offered again)', async () => {
+	api.respondWith( async ( method, route, payload ) => {
+		if ( payload.plugin === E2E_FILE ) {
+			return pluginAnswer( E2E_FILE, { section: pluginsSection( [ pluginRow( OFFER, { name: 'Offer' } ) ] ) } );
+		}
+		throw apiError( 'Fixture: no such package.', 500, 'download_failed', { status: 500 } );
+	} );
+	const wrapper = await mountUpdateCore( pluginsData( [ pluginRow(), pluginRow( OFFER, { name: 'Offer' } ) ] ) );
+	await updateAll( wrapper );
+	const names = () => wrapper.findAll( '#update-plugins-table tbody tr' ).map( ( row ) => row.find( 'strong' ).text() );
+	expect( names() ).toEqual( [ 'Offer' ] );
+	// The retry: only the offer is there to check, it fails again, and its answer has no section.
+	await updateAll( wrapper );
+	expect( api.calls.map( ( call ) => call.payload.plugin ) ).toEqual( [ E2E_FILE, OFFER, OFFER ] );
+	expect( names() ).toEqual( [ 'Offer' ] );
+} );
+
 test( 'menu counts: each answer\'s menu counts go to the frame, and the answers are saved', async () => {
 	const record = host();
 	api.respondWith( async ( method, route, payload ) => pluginAnswer( payload.plugin, { menuCounts: payload.plugin === E2E_FILE ? menuCounts( 1, 1 ) : menuCounts( 0, 0 ) } ) );

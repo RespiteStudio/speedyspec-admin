@@ -37,6 +37,10 @@ import { h, inject, ref, watch, onMounted, onBeforeUnmount } from 'vue';
  *   shown by their own components, which may be ready in either order). A fill waits for the
  *   waiting fills of the instances before it in the document; one that is replaced by a refill,
  *   or whose instance goes, stops waiting and holds up no other.
+ * - Kit 1.12.0: a turn never holds up another instance. A refill or an unmount gives it back at
+ *   once, also while its scripts are running (or waiting for a file); an activation that fails gives
+ *   it back, and its error goes to the console; an earlier fill that is not ready holds up the later
+ *   ready ones for `HOLD_MS` at most. A script of HTML that was replaced meanwhile does not run.
  * - `collect()` (exposed) returns the values of the controls inside, as a submitted form
  *   would send them: `[{ name, value }]` in document order. `change` is emitted when a
  *   control inside is edited.
@@ -320,6 +324,9 @@ export async function activate( container, doc = globalThis.document ) {
 		return;
 	}
 	for ( const old of [ ...( container.querySelectorAll?.( 'script' ) ?? [] ) ] ) {
+		if ( container.contains && ! container.contains( old ) ) {
+			continue; // The HTML was replaced meanwhile (kit 1.12.0): its scripts do not run.
+		}
 		const type = String( old.getAttribute?.( 'type' ) ?? '' ).trim().toLowerCase();
 		if ( ! CLASSIC_TYPES.has( type ) ) {
 			continue; // Data blocks (JSON, templates) stay as they are.
@@ -358,15 +365,33 @@ export async function activate( container, doc = globalThis.document ) {
 }
 
 /*
- * The fills waiting to run their scripts (kit 1.11.0): `{ element, order, ready, finish }`, where
- * `order` is when the fill started and `ready` says its assets are set up. The first of them in
+ * The fills waiting to run their scripts (kit 1.11.0): `{ element, order, ready, holds, finish,
+ * release }`, where `order` is when the fill started, `ready` says its assets are set up, and
+ * `holds` that it still holds up the ready fills after it in the document. The first of them in
  * document order runs when it is ready, one at a time (see runWaiting()).
+ *
+ * Kit 1.12.0: a turn never holds up another instance.
+ * - The fill being run (`active`) gives the queue back as soon as it is replaced or its instance
+ *   goes, even while its activate() still waits for a script file (an element that left the
+ *   document never loads it).
+ * - An activation that fails gives the queue back, and its error goes to the console.
+ * - An earlier fill that is not ready holds the ready fills after it for HOLD_MS at most. Fills
+ *   that are waiting for the same screen assets get ready together, so the document order holds
+ *   among them. After HOLD_MS, the fills that are still not ready stop holding the others up, and
+ *   each runs when it gets ready.
  */
-const waiting = [];
+export const HOLD_MS = 2000;
+let waiting = [];
 let started = 0;
 let running = false;
+let active = null;
+let holdTimer = null;
 
-/** Whether fill `a` runs before fill `b`: its element comes first in the document, else it started first. */
+/**
+ * Whether fill `a` runs before fill `b`: its element comes first in the document, else it started
+ * first. (Elements outside the document are expected only for a moment, before the element is
+ * placed, e.g. a meta-box teleport host; between those and the others, the start order decides.)
+ */
 function runsBefore( a, b ) {
 	const position = a.element.compareDocumentPosition?.( b.element ) ?? 0;
 	// 1: not in the same document (or tree); 4: b follows a; 2: b precedes a.
@@ -379,6 +404,29 @@ function runsBefore( a, b ) {
 	return a.order < b.order;
 }
 
+function stopHold() {
+	if ( holdTimer !== null ) {
+		globalThis.clearTimeout( holdTimer );
+		holdTimer = null;
+	}
+}
+
+/** The ready fills wait behind one that is not ready: after HOLD_MS, those not ready stop holding. */
+function startHold() {
+	if ( holdTimer !== null || ! waiting.some( ( entry ) => entry.ready ) ) {
+		return;
+	}
+	holdTimer = globalThis.setTimeout( () => {
+		holdTimer = null;
+		for ( const entry of waiting ) {
+			if ( ! entry.ready ) {
+				entry.holds = false;
+			}
+		}
+		runWaiting();
+	}, HOLD_MS );
+}
+
 /** Runs the scripts of the waiting fills, the first in document order first, while it is ready. */
 async function runWaiting() {
 	if ( running ) {
@@ -386,15 +434,30 @@ async function runWaiting() {
 	}
 	running = true;
 	try {
-		while ( waiting.length > 0 ) {
-			const next = waiting.reduce( ( first, entry ) => ( runsBefore( entry, first ) ? entry : first ) );
-			if ( ! next.ready ) {
+		for ( ;; ) {
+			// A fill that stopped holding the others up runs whenever it is ready.
+			const candidates = waiting.filter( ( entry ) => entry.ready || entry.holds );
+			if ( candidates.length === 0 ) {
+				stopHold();
 				return;
 			}
+			const next = candidates.reduce( ( first, entry ) => ( runsBefore( entry, first ) ? entry : first ) );
+			if ( ! next.ready ) {
+				startHold();
+				return;
+			}
+			stopHold();
 			waiting.splice( waiting.indexOf( next ), 1 );
+			active = next;
 			try {
-				await activate( next.element );
+				// A replaced or gone fill releases the queue at once, whatever activate() still waits for.
+				await Promise.race( [ activate( next.element ), next.released ] );
+			} catch ( error ) {
+				console.error( error );
 			} finally {
+				if ( active === next ) {
+					active = null;
+				}
 				next.finish();
 			}
 		}
@@ -405,9 +468,12 @@ async function runWaiting() {
 
 /** A fill waiting for its turn to run the scripts of `element`. */
 function waitTurn( element ) {
-	const entry = { element, order: ++started, ready: false, finish: () => {} };
+	const entry = { element, order: ++started, ready: false, holds: true, finish: () => {}, release: () => {} };
 	entry.done = new Promise( ( resolve ) => {
 		entry.finish = resolve;
+	} );
+	entry.released = new Promise( ( resolve ) => {
+		entry.release = resolve;
 	} );
 	waiting.push( entry );
 	return {
@@ -417,8 +483,9 @@ function waitTurn( element ) {
 			runWaiting();
 			return entry.done;
 		},
-		// Replaced or gone: it stops waiting, and the fills after it may run.
+		// Replaced or gone: it stops waiting, or stops being run, and the fills after it may run.
 		cancel() {
+			entry.release();
 			const index = waiting.indexOf( entry );
 			if ( index !== -1 ) {
 				waiting.splice( index, 1 );
@@ -427,6 +494,21 @@ function waitTurn( element ) {
 			}
 		},
 	};
+}
+
+/**
+ * Forgets every waiting fill and the one being run, for tests: one test's stuck fill does not hold
+ * up the next test's. Not for pages.
+ */
+export function resetActivations() {
+	stopHold();
+	for ( const entry of waiting ) {
+		entry.finish();
+	}
+	active?.release();
+	waiting = [];
+	active = null;
+	running = false;
 }
 
 /**

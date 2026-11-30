@@ -4,12 +4,13 @@
 // mounted (or filled) first.
 import { afterEach, expect, test } from '@jest/globals';
 import { h, nextTick, ref } from 'vue';
-import LegacyHtml, { SCREEN_ASSETS } from '../../../site/kit/LegacyHtml.js';
+import LegacyHtml, { SCREEN_ASSETS, resetActivations } from '../../../site/kit/LegacyHtml.js';
 import { mountPart } from '../../helpers/mount.mjs';
 import { settle } from '../../helpers/settle.mjs';
 
 afterEach( () => {
 	delete globalThis.__legacyOrder;
+	resetActivations();
 } );
 
 const recorder = ( name ) => '<span>' + name + '</span><script>globalThis.__legacyOrder = ( globalThis.__legacyOrder || [] ).concat( "' + name + '" );</script>';

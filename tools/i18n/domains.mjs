@@ -128,6 +128,11 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/site-users/',
 	// A site admin's Delete Site (ms-delete-site.php).
 	'site/components/core/site-delete.js',
+	// The network admin's Users list and its delete confirmation (network/users.php, WP_MS_Users_List_Table, confirm_delete_users()).
+	'site/components/core/network-users.js',
+	'site/components/core/network-users/',
+	'site/components/core/network-users-delete.js',
+	'site/components/core/network-users-delete/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

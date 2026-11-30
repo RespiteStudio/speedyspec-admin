@@ -278,11 +278,14 @@ export function createServer( config ) {
 		if ( isUnknown( negKey ) ) {
 			return false;
 		}
-		// One lookup at a time per credential and site: the answer depends on the site asked for.
-		if ( ! inflight.has( negKey ) ) {
-			inflight.set( negKey, fetchSites( req, id ).finally( () => inflight.delete( negKey ) ) );
+		// One lookup at a time per credential, site and whether the request can list sites: the answer
+		// depends on the site asked for, and WordPress answers a cookie without a nonce as no user (401),
+		// so a request that carries a nonce or Authorization never waits on such a lookup.
+		const flightKey = `${negKey}:${canListSites( req ) ? 'list' : 'cookie'}`;
+		if ( ! inflight.has( flightKey ) ) {
+			inflight.set( flightKey, fetchSites( req, id ).finally( () => inflight.delete( flightKey ) ) );
 		}
-		const list = await inflight.get( negKey );
+		const list = await inflight.get( flightKey );
 		if ( ! list ) {
 			// A failed fetch says nothing: what was known is kept.
 			return true;

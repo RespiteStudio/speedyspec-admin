@@ -129,7 +129,10 @@ before( async () => {
 			if ( req.url.startsWith( '/wp-json/wp-admin/v1/sites' ) ) {
 				sitesCalls++;
 				res.setHeader( 'Content-Type', 'application/json' );
-				const body = sitesBodyFor ? sitesBodyFor( req.headers.cookie, req.url ) : sitesBody;
+				// sitesBodyFor may answer { status, body }, e.g. WordPress's 401 to a cookie without a nonce.
+				const answer = sitesBodyFor ? sitesBodyFor( req.headers.cookie, req.url, req.headers ) : sitesBody;
+				const { status = 200, body } = typeof answer === 'object' && answer !== null ? answer : { body: answer };
+				res.statusCode = status;
 				return setTimeout( () => res.end( body ), sitesDelay );
 			}
 			hits++;
@@ -821,6 +824,46 @@ test( 'an unknown site is asked for by id, so a super admin reaches a site they 
 		sitesBodyFor = null;
 		await close( server );
 	}
+} );
+
+// WordPress: a REST cookie without a nonce is no user, so the sites route answers 401; with the nonce the
+// super admin's list has the site.
+const sitesForNonceOnly = ( cookie, url, headers ) => ( headers[ 'x-wp-nonce' ]
+	? JSON.stringify( [ { id: 7, home: home3() } ] )
+	: { status: 401, body: '{"code":"rest_not_logged_in"}' } );
+
+test( 'a nonce lookup never waits on a cookie-only lookup of the same unknown site (regression)', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir } );
+	t.after( () => {
+		sitesBodyFor = null;
+		sitesDelay = 0;
+		return close( server );
+	} );
+	const port = await listen( server );
+	sitesBodyFor = sitesForNonceOnly;
+	sitesDelay = 120;
+	sitesCalls = 0;
+	// The shell's site-info fetch carries the cookie only; the router's, sent while it is in flight, the nonce too.
+	const cookieOnly = request( port, { url: '/sites/7/wp-json/?_fields=name', headers: { cookie: 'u=super' } } );
+	await sleep( 40 );
+	const router = await request( port, { url: '/sites/7/wp-json/wp-admin/v1/router?path=import.php', headers: { cookie: 'u=super', 'x-wp-nonce': 'n' } } );
+	assert.equal( ( await cookieOnly ).status, 404 );
+	assert.equal( router.status, 200 );
+	assert.equal( last.url, '/site3/wp-json/wp-admin/v1/router?path=import.php' );
+	assert.equal( sitesCalls, 2 );
+} );
+
+test( 'a cookie-only lookup answered 401 never marks the site unknown for the same cookie\'s nonce requests', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesNegativeTtlMs: 60_000 } );
+	t.after( () => {
+		sitesBodyFor = null;
+		return close( server );
+	} );
+	const port = await listen( server );
+	sitesBodyFor = sitesForNonceOnly;
+	assert.equal( ( await request( port, { url: '/sites/7/wp-json/?_fields=name', headers: { cookie: 'u=super' } } ) ).status, 404 );
+	const router = await request( port, { url: '/sites/7/wp-json/wp-admin/v1/router?path=import.php', headers: { cookie: 'u=super', 'x-wp-nonce': 'n' } } );
+	assert.equal( router.status, 200 );
 } );
 
 test( 'sites lookups and unknown ids are per credential', async () => {

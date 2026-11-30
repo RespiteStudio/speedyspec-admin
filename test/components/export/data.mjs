@@ -6,6 +6,7 @@ import { mountPart } from '../../helpers/mount.mjs';
 import { settle } from '../../helpers/settle.mjs';
 import { fillContracts } from '../../helpers/contracts-table.mjs';
 import Contracted from '../../../site/runtime/Contracted.js';
+import { noticeElementId } from '../../../site/runtime/notices.js';
 
 export { settle };
 
@@ -56,10 +57,25 @@ export const exportData = ( over = {} ) => ( {
 
 export const loadContracts = () => fillContracts( [ 'export' ] );
 
-/** A host that records what the page gives it: speech and the frame's titles. */
+/**
+ * A host that records what the page gives it: notices (each renders an element, as the page
+ * notices do, so a test can see which one has the focus), dismissals, speech and the frame's titles.
+ */
 export function host() {
-	const record = { spoken: [], titles: [] };
+	const record = { notices: [], dismissed: [], spoken: [], titles: [] };
 	record.provide = {
+		notices: {
+			add: ( notice ) => {
+				record.notices.push( notice );
+				const id = 'notice-' + record.notices.length;
+				const element = document.createElement( 'div' );
+				element.id = noticeElementId( id );
+				element.tabIndex = -1;
+				document.body.appendChild( element );
+				return id;
+			},
+			dismiss: ( id ) => record.dismissed.push( id ),
+		},
 		speak: ( message, politeness ) => record.spoken.push( politeness ? [ message, politeness ] : message ),
 		frameChannel: { setTitle: ( title ) => record.titles.push( title ) },
 		pageLocation: { origin: 'http://localhost', pathname: '/wp-admin/export.php', search: '' },

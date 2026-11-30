@@ -1,12 +1,15 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
+import { __ } from '../../../runtime/text.js';
 import { brokenText } from '../list-table-parts/page-chrome.js';
 
 /*
  * The Export download: the form submits into the page's hidden frame, which shows its initial
  * about:blank. A download never commits a document to it, so it stays empty, and no history entry
  * is added. A document that does load there is a page instead of a file: classic's wp_die() page,
- * a refused or failed handler. Its text shows in the page, and the frame goes back to about:blank
- * with location.replace(), which adds no history entry either.
+ * a refused or failed handler, or the login screen when the session has expired. What it says is
+ * handed to the page, and the frame is replaced by a fresh one (a new key) on its initial
+ * about:blank: navigating the used frame back to about:blank would no longer replace its entry, so
+ * a second failed download would add one.
  */
 
 const collapse = ( text ) => String( text ?? '' ).replace( /\s+/g, ' ' ).trim();
@@ -29,15 +32,28 @@ export function frameText( doc ) {
 	return collapse( ( doc.getElementById( 'error-page' ) ?? body ).textContent );
 }
 
+/** Whether the frame was sent to a login screen (`…/wp-login.php`): the session has expired. */
+function atLogin( frame ) {
+	try {
+		return /\/wp-login\.php$/.test( String( frame.contentWindow?.location?.pathname ?? '' ) );
+	} catch {
+		return false;
+	}
+}
+
 /**
- * Watches the download frame. Call it in the page's `setup()` with the frame's template ref.
+ * Watches the download frame. Call it in the page's `setup()` with the frame's template ref, and
+ * give the frame `:key="frameKey"`.
  *
  * @param {import('vue').Ref<HTMLIFrameElement|null>} iframe The frame.
- * @return {{message: import('vue').Ref<string|null>, dismiss: Function}} What the last page the
- *         frame loaded says (text), or null; dismiss() (also on a new download) clears it.
+ * @param {object} [options]
+ * @param {(message: string) => void} [options.onFailure] Called with what a page the frame loaded
+ *        says (text): its die text, the generic failure for a page it cannot read, or that the
+ *        session expired for the login screen.
+ * @return {{frameKey: import('vue').Ref<number>}} The frame's key, changed after each failure.
  */
-export function useExportDownload( iframe ) {
-	const message = ref( null );
+export function useExportDownload( iframe, { onFailure = () => {} } = {} ) {
+	const frameKey = ref( 0 );
 
 	function loaded() {
 		const frame = iframe.value;
@@ -54,25 +70,17 @@ export function useExportDownload( iframe ) {
 		if ( text === '' ) {
 			return;
 		}
-		message.value = text ?? brokenText();
-		try {
-			frame.contentWindow?.location?.replace( 'about:blank' );
-		} catch ( error ) {
-			console.warn( 'Could not reset the export download frame:', error );
-		}
+		const expired = atLogin( frame );
+		frameKey.value++;
+		onFailure( expired ? __( 'Your session has expired. Please log in to continue where you left off.', 'default' ) : text ?? brokenText() );
 	}
 
-	// The frame comes and goes with the form (a failed read shows neither).
+	// The frame comes and goes with the form (a failed read shows neither) and with its key.
 	watch( iframe, ( frame, before ) => {
 		before?.removeEventListener( 'load', loaded );
 		frame?.addEventListener( 'load', loaded );
 	}, { immediate: true } );
 	onBeforeUnmount( () => iframe.value?.removeEventListener( 'load', loaded ) );
 
-	return {
-		message,
-		dismiss: () => {
-			message.value = null;
-		},
-	};
+	return { frameKey };
 }

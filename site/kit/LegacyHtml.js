@@ -31,6 +31,12 @@ import { h, inject, ref, watch, onMounted, onBeforeUnmount } from 'vue';
  *   scripts run). Then a bubbling `wp-admin:legacy-html` event (`detail: { container }`) is
  *   dispatched on the element: scripts that initialise controls only on document ready do
  *   so for the first fill, and must listen to this event to enhance later fills.
+ * - Across the instances of a page (kit 1.11.0), the fills waiting to run their scripts run them
+ *   one instance at a time, in document order, as a classic screen runs the scripts it prints:
+ *   whichever instance was mounted, or had its assets ready, first (two table navigations are
+ *   shown by their own components, which may be ready in either order). A fill waits for the
+ *   waiting fills of the instances before it in the document; one that is replaced by a refill,
+ *   or whose instance goes, stops waiting and holds up no other.
  * - `collect()` (exposed) returns the values of the controls inside, as a submitted form
  *   would send them: `[{ name, value }]` in document order. `change` is emitted when a
  *   control inside is edited.
@@ -351,6 +357,78 @@ export async function activate( container, doc = globalThis.document ) {
 	}
 }
 
+/*
+ * The fills waiting to run their scripts (kit 1.11.0): `{ element, order, ready, finish }`, where
+ * `order` is when the fill started and `ready` says its assets are set up. The first of them in
+ * document order runs when it is ready, one at a time (see runWaiting()).
+ */
+const waiting = [];
+let started = 0;
+let running = false;
+
+/** Whether fill `a` runs before fill `b`: its element comes first in the document, else it started first. */
+function runsBefore( a, b ) {
+	const position = a.element.compareDocumentPosition?.( b.element ) ?? 0;
+	// 1: not in the same document (or tree); 4: b follows a; 2: b precedes a.
+	if ( ! ( position & 1 ) && ( position & 4 ) ) {
+		return true;
+	}
+	if ( ! ( position & 1 ) && ( position & 2 ) ) {
+		return false;
+	}
+	return a.order < b.order;
+}
+
+/** Runs the scripts of the waiting fills, the first in document order first, while it is ready. */
+async function runWaiting() {
+	if ( running ) {
+		return;
+	}
+	running = true;
+	try {
+		while ( waiting.length > 0 ) {
+			const next = waiting.reduce( ( first, entry ) => ( runsBefore( entry, first ) ? entry : first ) );
+			if ( ! next.ready ) {
+				return;
+			}
+			waiting.splice( waiting.indexOf( next ), 1 );
+			try {
+				await activate( next.element );
+			} finally {
+				next.finish();
+			}
+		}
+	} finally {
+		running = false;
+	}
+}
+
+/** A fill waiting for its turn to run the scripts of `element`. */
+function waitTurn( element ) {
+	const entry = { element, order: ++started, ready: false, finish: () => {} };
+	entry.done = new Promise( ( resolve ) => {
+		entry.finish = resolve;
+	} );
+	waiting.push( entry );
+	return {
+		// Its assets are set up: it runs once the fills before it in the document have run.
+		run() {
+			entry.ready = true;
+			runWaiting();
+			return entry.done;
+		},
+		// Replaced or gone: it stops waiting, and the fills after it may run.
+		cancel() {
+			const index = waiting.indexOf( entry );
+			if ( index !== -1 ) {
+				waiting.splice( index, 1 );
+				entry.finish();
+				runWaiting();
+			}
+		},
+	};
+}
+
 /**
  * Puts HTML in the container. For `tbody` (kit 1.8.0) the HTML is parsed inside a table context,
  * so that `<tr>` and `<td>` survive, as in a classic list table's body.
@@ -388,6 +466,7 @@ export default {
 		const owner = {};
 		const onEdit = () => emit( 'change' );
 		let fills = 0;
+		let turn = null; // The current fill's place among the waiting fills.
 
 		async function fill() {
 			const element = container.value;
@@ -395,15 +474,22 @@ export default {
 				return;
 			}
 			const mine = ++fills;
+			turn?.cancel();
+			const own = waitTurn( element );
+			turn = own;
 			setHtml( element, props.html, props.tag );
 			// The screen's own assets come first, as on the classic screen; a failure does not stop the fill.
 			await Promise.resolve( screenAssets?.ready?.() ).catch( () => {} );
 			if ( mine !== fills || container.value !== element ) {
+				own.cancel();
 				return;
 			}
 			await loadAssets( props.assets, globalThis.document, globalThis.window, owner );
 			if ( mine === fills && container.value === element ) {
-				await activate( element );
+				// The scripts run after those of the fills before this one in the document.
+				await own.run();
+			} else {
+				own.cancel();
 			}
 		}
 
@@ -414,6 +500,7 @@ export default {
 		} );
 		onBeforeUnmount( () => {
 			fills++;
+			turn?.cancel();
 			container.value?.removeEventListener?.( 'input', onEdit );
 			container.value?.removeEventListener?.( 'change', onEdit );
 			releaseAssets( owner );

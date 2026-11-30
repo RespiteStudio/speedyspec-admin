@@ -2,7 +2,7 @@
  * Where each text domain may be used.
  *
  * `default` is WordPress core's own domain. The screens converted from core (General, Media,
- * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User and Authorize Application so far) use core's source strings byte for byte under that domain, so
+ * Writing, Reading, Discussion, Privacy and Permalink Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, and the Theme and Plugin File Editors so far) use core's source strings byte for byte under that domain, so
  * that the language packs WordPress already has apply to them. Everything else the admin
  * site owns is `wp-admin-site`. A converted core page is added to this list (one place)
  * when it is converted. So are the shared parts converted from core's screen chrome (Screen
@@ -23,6 +23,8 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/options-discussion/',
 	'site/components/core/options-privacy.js',
 	'site/components/core/options-privacy/',
+	'site/components/core/options-permalink.js',
+	'site/components/core/options-permalink/',
 	'site/components/core/options-all.js',
 	'site/components/core/options-all/',
 	'site/components/core/screen-options.js',
@@ -76,6 +78,36 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/user-edit.js',
 	'site/components/core/user-edit/',
 	'site/components/core/authorize-application.js',
+	// The About pages (about.php, credits.php, freedoms.php, privacy.php, contribute.php).
+	'site/components/core/about.js',
+	'site/components/core/about/',
+	// The Connection Information dialog (request_filesystem_credentials()) and the plugin information
+	// dialog (install_plugin_information()), shared by the Plugins pages.
+	'site/components/core/filesystem-credentials.js',
+	'site/components/core/plugin-information.js',
+	// The Plugins list (plugins.php, WP_Plugins_List_Table, updates.js).
+	'site/components/core/plugins.js',
+	'site/components/core/plugins/',
+	// Add Plugins (plugin-install.php, WP_Plugin_Install_List_Table, plugin-install.js, updates.js).
+	'site/components/core/plugin-install.js',
+	'site/components/core/plugin-install/',
+	// The package layer both Plugins pages share (updates.js's texts, as its leave warning).
+	'site/components/core/package-parts/',
+	// Themes (themes.php, its tmpl-theme and tmpl-theme-single templates, theme.js, updates.js).
+	'site/components/core/themes.js',
+	'site/components/core/themes/',
+	// Add Themes (theme-install.php, its tmpl-theme and tmpl-theme-preview templates, theme.js, updates.js).
+	'site/components/core/theme-install.js',
+	'site/components/core/theme-install/',
+	// The Theme and Plugin File Editors (theme-editor.php, plugin-editor.php, wp_print_file_editor_templates(), theme-plugin-editor.js).
+	'site/components/core/file-editor.js',
+	'site/components/core/file-editor/',
+	// Menus (nav-menus.php, Walker_Nav_Menu_Edit, nav-menu.js).
+	'site/components/core/nav-menus.js',
+	'site/components/core/nav-menus/',
+	// Widgets (widgets-form.php, wp_widget_control(), widgets.js).
+	'site/components/core/widgets.js',
+	'site/components/core/widgets/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

@@ -1,6 +1,7 @@
 import { test } from './helpers/node-test-shim.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { resolveStatic } from '../server/static.mjs';
 
 test('a file removed between realpath and stat is a miss, not an exception', () => {
@@ -12,7 +13,7 @@ test('a file removed between realpath and stat is a miss, not an exception', () 
 	};
 	assert.equal( resolveStatic( '/site', '/app.js', fake ), null );
 	// Sanity: the real fs still resolves an existing file.
-	assert.ok( resolveStatic( new URL( '../site', import.meta.url ).pathname, '/index.html', fs ) );
+	assert.ok( resolveStatic( fileURLToPath( new URL( '../site', import.meta.url ) ), '/index.html', fs ) );
 } );
 
 import os from 'node:os';

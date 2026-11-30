@@ -39,6 +39,10 @@ msgstr[1] ""
 msgid "A page outside the administration cannot be shown here, so the previous screen is shown again."
 msgstr ""
 
+#: site/components/core/themes/auto-updates.js:69
+msgid "A plugin changes this setting's template, which this screen does not show."
+msgstr ""
+
 #: site/runtime/slots.js:17
 msgid "An extension could not be loaded and was skipped."
 msgstr ""
@@ -74,7 +78,7 @@ msgstr ""
 msgid "Dismiss this notice."
 msgstr ""
 
-#: site/runtime/PageHost.js:218
+#: site/runtime/PageHost.js:281
 #: site/runtime/Shell.js:26
 msgid "Error"
 msgstr ""
@@ -131,6 +135,10 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
+#: site/components/core/plugins.js:516
+msgid "Plugin error output"
+msgstr ""
+
 #: site/runtime/live.js:223
 msgid "Reload this screen"
 msgstr ""
@@ -182,6 +190,10 @@ msgstr ""
 msgid "The comments could not be loaded."
 msgstr ""
 
+#: site/components/core/file-editor.js:321
+msgid "The file editor could not be loaded."
+msgstr ""
+
 #: site/components/core/link-edit.js:249
 msgid "The link form could not be loaded."
 msgstr ""
@@ -192,6 +204,15 @@ msgstr ""
 
 #: site/components/core/upload.js:360
 msgid "The media files could not be loaded."
+msgstr ""
+
+#: site/components/core/nav-menus.js:366
+msgid "The menus could not be loaded."
+msgstr ""
+
+#: site/components/core/plugin-install.js:465
+#: site/components/core/plugins.js:507
+msgid "The plugins could not be loaded."
 msgstr ""
 
 #: site/components/core/edit-posts.js:415
@@ -219,9 +240,18 @@ msgstr ""
 msgid "The terms could not be loaded."
 msgstr ""
 
+#: site/components/core/theme-install.js:748
+#: site/components/core/themes.js:615
+msgid "The themes could not be loaded."
+msgstr ""
+
 #: site/components/core/users-delete.js:158
 #: site/components/core/users.js:233
 msgid "The users could not be loaded."
+msgstr ""
+
+#: site/components/core/widgets.js:638
+msgid "The widgets could not be loaded."
 msgstr ""
 
 #: site/components/core/options-general.js:144
@@ -252,12 +282,12 @@ msgstr ""
 #: site/components/core/edit-tags/add-form.js:160
 #: site/components/core/edit-tags/quick-edit.js:57
 #: site/components/core/link-edit.js:309
-#: site/components/core/list-table-parts/plugin-note.js:8
+#: site/components/core/list-table-parts/plugin-note.js:14
 #: site/components/core/term-edit.js:275
 msgid "This screen does not save the fields plugins add to this form."
 msgstr ""
 
-#: site/runtime/PageHost.js:188
+#: site/runtime/PageHost.js:225
 msgid "This screen is not available yet."
 msgstr ""
 

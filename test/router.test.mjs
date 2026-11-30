@@ -233,10 +233,10 @@ test( 'popstate navigates to the current location without pushing', async () => 
 	assert.deepEqual( env.calls, [] );
 } );
 
-function clickOn( router, anchor, overrides = {} ) {
+function clickOn( router, anchor, overrides = {}, win = {} ) {
 	let listener;
 	router.listen( {
-		window: { addEventListener: () => {} },
+		window: { addEventListener: () => {}, ...win },
 		document: { addEventListener: ( type, fn ) => { listener = fn; } },
 	} );
 	let prevented = false;
@@ -278,6 +278,99 @@ for ( const [ name, anchor, overrides ] of [
 		const prevented = clickOn( router, anchor, overrides );
 		assert.equal( prevented(), false );
 		assert.equal( api.log.length, 0 );
+	} );
+}
+
+// The one link-routing rule (core/plugins and core/plugin-install 1.2.0): a link in plugin output
+// that opens in this window, even through `target`, opens through the router; resolved as the
+// browser resolves it, against the admin address shown.
+for ( const target of [ '_top', '_self', '_parent', '_TOP' ] ) {
+	test( 'a same-origin link with target ' + target + ' opens through the router', async () => {
+		const { api, router } = setup();
+		const prevented = clickOn( router, anchorFor( '/wp-admin/update.php?action=install-plugin&plugin=x', { target } ) );
+		assert.equal( prevented(), true );
+		await new Promise( ( r ) => setImmediate( r ) );
+		assert.equal( api.log.at( -1 )[ 2 ].path, 'update.php?action=install-plugin&plugin=x' );
+	} );
+}
+
+test( 'a link with target _top inside a framed admin is the browser\'s: it leaves the frame', () => {
+	const { api, router } = setup();
+	const prevented = clickOn( router, anchorFor( '/wp-admin/plugins.php', { target: '_top' } ), {}, { top: {}, self: {} } );
+	assert.equal( prevented(), false );
+	assert.equal( api.log.length, 0 );
+} );
+
+test( 'a relative link in plugin output is resolved against the admin shown, and one that leaves the admin is the browser\'s', async () => {
+	const { api, router } = setup();
+	const inAdmin = clickOn( router, anchorFor( new URL( 'plugins.php?action=activate&plugin=x', ORIGIN + '/wp-admin/plugin-install.php' ).href, { target: '_parent' } ) );
+	const out = clickOn( router, anchorFor( new URL( '../evil.php', ORIGIN + '/wp-admin/plugin-install.php' ).href ) );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.deepEqual( [ inAdmin(), out(), api.log.map( ( entry ) => entry[ 2 ].path ) ], [ true, false, [ 'plugins.php?action=activate&plugin=x' ] ] );
+} );
+
+/**
+ * A browser history as a stack of entries (`{ state, url }`) and the position shown: push drops
+ * the forward entries, go() moves and then fires popstate, as a browser does.
+ */
+function stackEnv( initial = '/wp-admin/' ) {
+	const location = { origin: ORIGIN, pathname: '', search: '' };
+	const show = ( url ) => {
+		const u = new URL( url, ORIGIN );
+		location.pathname = u.pathname;
+		location.search = u.search;
+	};
+	const entries = [ { state: null, url: initial } ];
+	let at = 0;
+	const handlers = {};
+	const history = {
+		get state() {
+			return entries[ at ].state;
+		},
+		pushState( state, title, url ) {
+			entries.splice( at + 1, entries.length, { state, url } );
+			at = entries.length - 1;
+			show( url );
+		},
+		replaceState( state, title, url ) {
+			entries[ at ] = { state, url };
+			show( url );
+		},
+		go( delta ) {
+			at = Math.min( Math.max( at + delta, 0 ), entries.length - 1 );
+			show( entries[ at ].url );
+			return handlers.popstate?.();
+		},
+	};
+	show( initial );
+	const traverse = ( delta ) => history.go( delta );
+	const listen = ( router ) => router.listen( { window: { addEventListener: ( type, fn ) => { handlers[ type ] = fn; } }, document: { addEventListener: () => {} } } );
+	return { location, history, listen, traverse, stack: () => ( { urls: entries.map( ( entry ) => entry.url ), at } ) };
+}
+
+for ( const [ name, from, delta ] of [ [ 'Back', 1, -1 ], [ 'Forward', 0, 1 ] ] ) {
+	test( 'a declined leave after ' + name + ' keeps every history entry: the page shown stays current, and later the entry is reached', async () => {
+		const env = stackEnv( '/wp-admin/index.php' );
+		let answer = false;
+		const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+		const router = createRouter( { api, history: env.history, location: env.location, confirm: () => answer } );
+		env.listen( router );
+		await router.navigate( '/wp-admin/index.php' );
+		await router.navigate( '/wp-admin/plugins.php' );
+		if ( from === 0 ) {
+			await env.traverse( -1 );
+		}
+		const shown = router.state.page.path;
+		router.setLeaveWarning( 'Updates may not complete if you navigate away from this page.' );
+		await env.traverse( delta );
+		await new Promise( ( r ) => setImmediate( r ) );
+		const declined = [ env.stack(), router.state.page.path ];
+		router.setLeaveWarning( null );
+		answer = true;
+		await env.traverse( delta );
+		await new Promise( ( r ) => setImmediate( r ) );
+		const urls = [ '/wp-admin/index.php', '/wp-admin/plugins.php' ];
+		assert.deepEqual( [ declined, router.state.page.path ], [ [ { urls, at: from }, shown ], from === 1 ? 'index.php' : 'plugins.php' ] );
 	} );
 }
 
@@ -729,4 +822,164 @@ test( 'previousUrl() is the address of the page shown before this one (redirecti
 	assert.equal( router.previousUrl(), '/wp-admin/edit-comments.php?comment_status=all', 'a reload of the same address keeps it' );
 	await router.navigate( '/wp-admin/comment.php?action=approve&c=3' );
 	assert.equal( router.previousUrl(), '/wp-admin/comment.php?action=editcomment&c=3', 'the redirecting page is never shown' );
+} );
+
+test( 'an in-place navigation (a live search) is marked on the state; any other navigation and a refresh are not', async () => {
+	const { router } = setup();
+	await router.navigate( '/wp-admin/plugins.php' );
+	assert.equal( router.state.inPlace, false );
+	await router.navigate( '/wp-admin/plugins.php?s=seo', { replace: true, inPlace: true } );
+	assert.equal( router.state.inPlace, true );
+	assert.equal( router.state.page.path, 'plugins.php?s=seo' );
+	await router.refresh();
+	assert.equal( router.state.inPlace, false );
+	await router.navigate( '/wp-admin/plugins.php?s=forms', { replace: true, inPlace: true } );
+	await router.navigate( '/wp-admin/plugin-install.php' );
+	assert.equal( router.state.inPlace, false );
+} );
+
+test( 'a leave warning asks before a navigation leaves the page; declined, nothing changes and Back is put back', async () => {
+	const env = fakeEnv();
+	const asked = [];
+	let answer = false;
+	const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+	const router = createRouter( { api, history: env.history, location: env.location, confirm: ( message ) => {
+		asked.push( message );
+		return answer;
+	} } );
+	await router.navigate( '/wp-admin/plugins.php' );
+	router.setLeaveWarning( 'Updates may not complete if you navigate away from this page.' );
+
+	assert.equal( await router.navigate( '/wp-admin/index.php' ), false );
+	assert.deepEqual( asked, [ 'Updates may not complete if you navigate away from this page.' ] );
+	assert.equal( router.state.page.path, 'plugins.php' );
+	assert.equal( env.location.pathname, '/wp-admin/plugins.php' );
+	assert.equal( api.log.length, 1 );
+
+	// In place, to the address shown, or adopted: never asked.
+	assert.equal( await router.navigate( '/wp-admin/plugins.php?s=seo', { replace: true, inPlace: true } ), true );
+	assert.equal( await router.navigate( '/wp-admin/plugins.php?s=seo' ), true );
+	assert.equal( asked.length, 1 );
+
+	// Back moved the address already: declined, it is put back.
+	const handlers = {};
+	router.listen( { window: { addEventListener: ( type, fn ) => { handlers[ type ] = fn; } }, document: { addEventListener: () => {} } } );
+	env.set( '/wp-admin/plugins.php' );
+	await handlers.popstate();
+	assert.equal( asked.length, 2 );
+	assert.deepEqual( env.calls.at( -1 ), [ 'push', '/wp-admin/plugins.php?s=seo' ] );
+	assert.equal( router.state.page.path, 'plugins.php?s=seo' );
+
+	// Accepted, the navigation goes on; cleared, nothing is asked.
+	answer = true;
+	assert.equal( await router.navigate( '/wp-admin/index.php' ), true );
+	assert.equal( router.state.page.path, 'index.php' );
+	router.setLeaveWarning( null );
+	await router.navigate( '/wp-admin/edit.php' );
+	assert.equal( asked.length, 3 );
+} );
+
+test( 'setAddress: another query of the page shown changes the address and its history entry, with no router read, and keeps the page', async () => {
+	const env = stackEnv( '/wp-admin/themes.php' );
+	const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+	const router = createRouter( { api, history: env.history, location: env.location } );
+	env.listen( router );
+	await router.navigate( '/wp-admin/themes.php' );
+	const page = router.state.page;
+	const reads = api.log.length;
+	assert.equal( router.setAddress( '/wp-admin/themes.php?theme=alpha' ), true );
+	assert.equal( router.setAddress( '/wp-admin/themes.php?search=blog', { replace: true } ), true );
+	assert.equal( api.log.length, reads );
+	assert.equal( router.state.page, page );
+	assert.equal( router.state.inPlace, true );
+	assert.equal( router.currentUrl(), '/wp-admin/themes.php?search=blog' );
+	assert.deepEqual( env.stack(), { urls: [ '/wp-admin/themes.php', '/wp-admin/themes.php?search=blog' ], at: 1 } );
+	// The entry written holds its position, as every entry the router writes.
+	assert.equal( env.history.state.wpAdminIndex, 1 );
+} );
+
+test( 'setAddress: Back returns to the previous address (a navigation of its own); another screen or a page not shown changes nothing', async () => {
+	const env = stackEnv( '/wp-admin/themes.php' );
+	const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+	const router = createRouter( { api, history: env.history, location: env.location } );
+	env.listen( router );
+	assert.equal( router.setAddress( '/wp-admin/themes.php?theme=alpha' ), false );
+	await router.navigate( '/wp-admin/themes.php' );
+	router.setAddress( '/wp-admin/themes.php?theme=alpha' );
+	await env.traverse( -1 );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.equal( router.currentUrl(), '/wp-admin/themes.php' );
+	assert.equal( router.state.page.path, 'themes.php' );
+	assert.equal( router.state.inPlace, false );
+	assert.equal( router.setAddress( '/wp-admin/plugins.php' ), false );
+	assert.equal( router.setAddress( 'https://elsewhere.test/wp-admin/themes.php?x=1' ), false );
+	assert.equal( router.currentUrl(), '/wp-admin/themes.php' );
+} );
+
+test( 'setAddressHandler: Back and Forward between the entries setAddress() wrote for the page shown tell the page, with no router read and no leave question', async () => {
+	const env = stackEnv( '/wp-admin/index.php' );
+	const asked = [];
+	const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+	const router = createRouter( { api, history: env.history, location: env.location, confirm: ( message ) => asked.push( message ) > 0 } );
+	env.listen( router );
+	await router.navigate( '/wp-admin/index.php' );
+	await router.navigate( '/wp-admin/themes.php' );
+	const page = router.state.page;
+	const told = [];
+	router.setAddressHandler( ( url ) => told.push( url ) );
+	router.setAddress( '/wp-admin/themes.php?theme=alpha' );
+	router.setLeaveWarning( 'Updates may not complete if you navigate away from this page.' );
+	const reads = api.log.length;
+
+	await env.traverse( -1 );
+	await env.traverse( 1 );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.deepEqual( told, [ '/wp-admin/themes.php', '/wp-admin/themes.php?theme=alpha' ] );
+	assert.equal( api.log.length, reads, 'No router read.' );
+	assert.deepEqual( asked, [], 'No leave question.' );
+	assert.equal( router.state.page, page, 'The page shown stays.' );
+	assert.equal( router.state.inPlace, true );
+	assert.equal( router.currentUrl(), '/wp-admin/themes.php?theme=alpha' );
+
+	// Back past the page's first entry leaves the page: the question, then a read.
+	await env.traverse( -1 );
+	await env.traverse( -1 );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.equal( asked.length, 1 );
+	assert.equal( router.state.page.path, 'index.php' );
+	assert.equal( told.length, 3 );
+} );
+
+test( 'setAddressHandler: without a handler, after it is removed, or for the entries of an earlier page, Back is a navigation of its own', async () => {
+	const env = stackEnv( '/wp-admin/themes.php' );
+	const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+	const router = createRouter( { api, history: env.history, location: env.location } );
+	env.listen( router );
+	await router.navigate( '/wp-admin/themes.php' );
+	const told = [];
+	const remove = router.setAddressHandler( ( url ) => told.push( url ) );
+	router.setAddress( '/wp-admin/themes.php?theme=alpha' );
+	remove();
+	let reads = api.log.length;
+	await env.traverse( -1 );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.deepEqual( [ told, api.log.length - reads ], [ [], 1 ] );
+
+	// A handler that was replaced is not removed by its own remover.
+	const first = router.setAddressHandler( () => told.push( 'first' ) );
+	router.setAddressHandler( ( url ) => told.push( url ) );
+	first();
+	router.setAddress( '/wp-admin/themes.php?theme=beta' );
+	await env.traverse( -1 );
+	assert.deepEqual( told, [ '/wp-admin/themes.php' ] );
+
+	// Another page shown: the entries setAddress() wrote for the one before are not its own.
+	await env.traverse( 1 );
+	await router.navigate( '/wp-admin/plugins.php' );
+	reads = api.log.length;
+	await env.traverse( -1 );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.equal( router.state.page.path, 'themes.php?theme=beta' );
+	assert.equal( api.log.length - reads, 1 );
+	assert.deepEqual( told, [ '/wp-admin/themes.php', '/wp-admin/themes.php?theme=beta' ] );
 } );

@@ -35,11 +35,24 @@ const LEGACY = 'core/legacy';
  * the frame made by itself, which the legacy page marks `pageFocus.adopted` before
  * the router shows it, leaves focus where the user is, inside the frame.
  *
- * Provides `pageState` ({ setDirty( boolean ), isDirty() }) to the page: a page that
- * holds unsaved changes calls `setDirty( true )`, and `setDirty( false )` once they are
- * saved or discarded. While it is dirty, a live update (runtime/live.js) never swaps the
- * page for another one or leaves it; it warns instead. The state is cleared when the
- * page changes or goes. A hosted classic screen is not known to be dirty.
+ * Provides `pageState` ({ setDirty( boolean ), isDirty(), setLeaveWarning( message ) }) to the
+ * page: a page that holds unsaved changes calls `setDirty( true )`, and `setDirty( false )` once
+ * they are saved or discarded. While it is dirty, a live update (runtime/live.js) never swaps the
+ * page for another one or leaves it; it warns instead. A page whose work a navigation would lose
+ * (a package queue still running) also sets a leave warning, which the router asks before it
+ * leaves the page (router.js setLeaveWarning()). A page that changes its own address
+ * (router.js setAddress()) may opt in to `onAddress( handler )`: Back and Forward between its
+ * own entries then call the handler with the address instead of a navigation, so the page stays
+ * mounted, keeps its data and jobs and is not asked the leave question; it reacts to the address
+ * (router.js setAddressHandler()). `onAddress()` gives a function that removes the handler. All
+ * three are cleared when the page changes or goes. A hosted classic screen is not known to be
+ * dirty.
+ *
+ * A navigation in place (router.js navigate()'s `inPlace`, `state.inPlace`: a live search) to
+ * another query of the screen shown, with the same component, keeps the page: the same instance
+ * gets the new page and data, focus stays where it is (the search field), and nothing that
+ * belongs to a visit (the page notices, the dirty state and leave warning, the help, the screen
+ * assets) is redone. Every other path change is a new visit.
  *
  * Tells the frame the help the page's module exports (`pageHelp`, provided by core/frame:
  * `set( help )` and `hide( boolean )`): the `help` export of the implementation the page is
@@ -76,7 +89,10 @@ const LEGACY = 'core/legacy';
  * screen, which loads its own, and a page that cannot be shown get none.
  *
  * The top-level heading is the page's title, or the classic screen's own heading when the page's
- * data gives one as text (`heading.title`, core/frame 1.3.0).
+ * data gives one as text (`heading.title`, core/frame 1.3.0). A page whose data says
+ * `heading.inPage` renders its own `h1` (core/frame 1.4.0): the host renders none, and focuses the
+ * page's first `h1` after a navigation; when the page's implementation cannot be shown, the host
+ * renders its own `h1` after all (and focuses it after a navigation), so that the page keeps a heading.
  *
  * The document title is the page's title, or the one its answers gave the frame
  * (`frameTitle`, from frameChannel.setTitle()) until the path changes.
@@ -95,6 +111,7 @@ export default {
 	},
 	setup( props ) {
 		const heading = ref( null );
+		const root = shallowRef( null );
 		const isLegacy = computed( () => props.page.component === LEGACY );
 		const reported = shallowRef( null ); // { path, title } of the frame's last screen.
 		// Reactive: the legacy page reacts to `legacy` whichever watcher runs first.
@@ -110,9 +127,29 @@ export default {
 		const pageState = {
 			setDirty: ( value ) => router?.setDirty?.( value ),
 			isDirty: () => router?.isDirty?.() ?? false,
+			setLeaveWarning: ( message ) => router?.setLeaveWarning?.( message ),
+			onAddress: ( handler ) => router?.setAddressHandler?.( handler ) ?? ( () => {} ),
 		};
 		provide( 'pageState', pageState );
-		onBeforeUnmount( () => pageState.setDirty( false ) );
+		const clearPageState = () => {
+			pageState.setDirty( false );
+			pageState.setLeaveWarning( null );
+			router?.setAddressHandler?.( null );
+		};
+		onBeforeUnmount( clearPageState );
+
+		// The path the page was entered at: a navigation in place to another query of the same
+		// screen and component keeps it (the same page instance), any other path change is a visit.
+		const screenOf = ( path ) => String( path ?? '' ).split( '?' )[ 0 ];
+		const visit = ref( props.page.path );
+		let visitComponent = props.page.component;
+		watch( () => props.page.path, ( path ) => {
+			const inPlace = router?.state?.inPlace === true && props.page.component === visitComponent && props.page.component !== LEGACY && screenOf( path ) === screenOf( visit.value );
+			if ( ! inPlace ) {
+				visit.value = path;
+				visitComponent = props.page.component;
+			}
+		}, { flush: 'sync' } );
 
 		// The screen assets of the page: asked for alongside the frame's notices request, loaded once
 		// the page's notices are in the document, and before the page's LegacyHtml islands run.
@@ -129,7 +166,7 @@ export default {
 		const reloading = ref( false ); // This page's plugin scripts ran in this document: it is about to be loaded anew.
 		// The router updates the history before it shows a page, so the location is the page's.
 		const pageWhere = () => toPagePath( globalThis.location ?? { pathname: '/wp-admin/', search: '' } );
-		async function loadScreen( page, mine, visit, where ) {
+		async function loadScreen( page, mine, styles, where ) {
 			const assets = await loadScreenAssets( api, page, where.context, { timeout: requestTimeout } );
 			await pageNotices?.ready?.();
 			if ( mine !== screenTicket ) {
@@ -140,7 +177,7 @@ export default {
 				// (jQuery…), so that the page's islands' scripts still find what every classic screen has.
 				const baseline = page.component === LEGACY ? null : pageNotices?.baseline?.();
 				if ( baseline ) {
-					await loadAssets( baseline, globalThis.document, globalThis.window, visit );
+					await loadAssets( baseline, globalThis.document, globalThis.window, styles );
 				}
 				return;
 			}
@@ -148,9 +185,9 @@ export default {
 			withdrawGlobals = applyScreenGlobals( assets.globals );
 			// Before the files load, so that leaving mid-load still counts the visit.
 			markRan( assets, ranKey( page, where.context ) );
-			await loadAssets( assets, globalThis.document, globalThis.window, visit );
+			await loadAssets( assets, globalThis.document, globalThis.window, styles );
 		}
-		watch( () => props.page.path, () => {
+		watch( visit, () => {
 			withdrawGlobals();
 			withdrawGlobals = () => {};
 			const where = pageWhere();
@@ -177,7 +214,7 @@ export default {
 		// The page's own notices go with it (before the next page raises its own).
 		const notices = inject( 'notices', null );
 		const withdrawPageNotices = () => notices?.dismissScope?.( 'page' );
-		watch( () => props.page.path, withdrawPageNotices );
+		watch( visit, withdrawPageNotices );
 		onBeforeUnmount( withdrawPageNotices );
 
 		function onNavigated( payload ) {
@@ -194,9 +231,31 @@ export default {
 			}
 		} );
 
-		watch( () => props.page.path, async () => {
+		// 1.4.0: the page renders its own `h1` (known with the page entry, so none flashes).
+		const headingInPage = computed( () => props.page.data?.heading?.inPage === true );
+		// The page's implementation could not be shown (its `failed`): the host's h1 stands in for
+		// the page's own, so that the failed page still has its heading.
+		const failed = ref( false );
+		const hostHeading = computed( () => ! headingInPage.value || failed.value );
+		// The page's own h1 (heading.inPage) is focused when it shows, after a navigation.
+		let focusPending = false;
+		const focusOwnHeading = () => {
+			const own = focusPending ? root.value?.querySelector?.( 'h1' ) : null;
+			if ( own ) {
+				focusPending = false;
+				own.focus();
+			}
+		};
+		watch( visit, async () => {
 			refused.value = false;
-			pageState.setDirty( false );
+			failed.value = false;
+			clearPageState();
+			// A page with its own h1 (heading.inPage) shows it once its implementation is resolved.
+			// Decided for every visit before anything else, so that a page left before its h1
+			// showed leaves no flag behind (a hosted classic screen's `resolved` must never move
+			// focus out of its frame), and before the wait, so that an implementation resolved
+			// within it still has its h1 focused.
+			focusPending = ! isLegacy.value && headingInPage.value;
 			const adopted = pageFocus.adopted;
 			pageFocus.adopted = false;
 			if ( isLegacy.value ) {
@@ -206,7 +265,11 @@ export default {
 			reported.value = null;
 			pageFocus.legacy = false;
 			await nextTick();
-			heading.value?.focus();
+			if ( ! headingInPage.value && heading.value ) {
+				heading.value.focus();
+				return;
+			}
+			focusOwnHeading();
 		} );
 
 		// The title the page's answers gave the frame (frameChannel.setTitle()), until the path changes.
@@ -222,6 +285,7 @@ export default {
 		}, { flush: 'post' } );
 
 		const onForbidden = () => {
+			focusPending = false;
 			refused.value = true;
 		};
 
@@ -233,8 +297,19 @@ export default {
 			return syncStyles();
 		};
 		const onFailed = () => {
+			focusPending = false;
 			styleHandles = [];
 			syncStyles();
+		};
+		// The page's implementation failed: the host's h1 shows in place of the page's own, and takes
+		// the focus the page's own would have had after the navigation.
+		const onPageFailed = () => {
+			const pending = focusPending;
+			failed.value = true;
+			onFailed();
+			if ( pending ) {
+				nextTick( () => heading.value?.focus() );
+			}
 		};
 		watch( localeVersion, syncStyles );
 		watch( forbidden, ( value ) => value && onFailed() );
@@ -243,8 +318,14 @@ export default {
 		// The help the page's module exports, for the frame's Help panel: cleared when the page
 		// changes, set once its implementation is resolved.
 		const pageHelp = inject( 'pageHelp', null );
-		watch( () => props.page.path, () => pageHelp?.set( null ) );
-		const onResolved = ( result ) => pageHelp?.set( isLegacy.value ? null : result?.help ?? null );
+		watch( visit, () => pageHelp?.set( null ) );
+		const onResolved = ( result ) => {
+			failed.value = false;
+			pageHelp?.set( isLegacy.value ? null : result?.help ?? null );
+			if ( focusPending ) {
+				nextTick( focusOwnHeading );
+			}
+		};
 		watch( forbidden, ( value ) => pageHelp?.hide( value ), { immediate: true } );
 		onBeforeUnmount( () => {
 			pageHelp?.set( null );
@@ -258,15 +339,15 @@ export default {
 			return typeof title === 'string' && title !== '' ? title : props.page.title;
 		} );
 
-		return { headingText, reloading, heading, isLegacy, unresolvedMessage, onNavigated, forbidden, onForbidden, onResolved, errorRouter, forbiddenMarkup, InlineMarkup, prepare, onFailed };
+		return { visit, root, hostHeading, headingText, reloading, heading, isLegacy, unresolvedMessage, onNavigated, forbidden, onForbidden, onResolved, errorRouter, forbiddenMarkup, InlineMarkup, prepare, onPageFailed };
 	},
 	template: `
 		<ErrorScreen v-if="forbidden" id="wp-admin-page" kind="forbidden" :router="errorRouter" :markup="forbiddenMarkup" :markup-component="InlineMarkup" :data-path="page.path" />
-		<main v-else id="wp-admin-page" :class="[ 'wrap', 'wp-admin-page', { 'wp-admin-page--legacy': isLegacy } ]" :data-path="page.path" :data-component="page.component" :aria-busy="busy ? 'true' : null">
-			<h1 ref="heading" class="wp-heading-inline" tabindex="-1">{{ headingText }}</h1>
+		<main v-else ref="root" id="wp-admin-page" :class="[ 'wrap', 'wp-admin-page', { 'wp-admin-page--legacy': isLegacy } ]" :data-path="page.path" :data-component="page.component" :aria-busy="busy ? 'true' : null">
+			<h1 v-if="hostHeading" ref="heading" class="wp-heading-inline" tabindex="-1">{{ headingText }}</h1>
 			<Contracted
 				v-if="! reloading"
-				:key="isLegacy ? 'core/legacy' : page.path"
+				:key="isLegacy ? 'core/legacy' : visit"
 				:id="page.component"
 				:module="page.module"
 				:data="page.data"
@@ -274,7 +355,7 @@ export default {
 				:unresolved-message="unresolvedMessage"
 				:prepare="prepare"
 				@navigated="onNavigated"
-				@failed="onFailed"
+				@failed="onPageFailed"
 				@forbidden="onForbidden"
 				@resolved="onResolved"
 			/>

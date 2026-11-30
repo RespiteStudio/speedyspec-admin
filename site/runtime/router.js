@@ -64,6 +64,9 @@ export function shouldBoot( win ) {
 	}
 }
 
+// The link targets that name the window a top document's link is in (an empty one is `_self`).
+const SAME_WINDOW_TARGETS = new Set( [ '', '_self', '_top', '_parent' ] );
+
 // How many page redirects one navigation follows before it gives up (a loop).
 const MAX_REDIRECTS = 5;
 
@@ -106,6 +109,9 @@ export function redirectTarget( target, where ) {
 }
 
 /**
+ * `confirm( message )`: asks before a navigation leaves a page with a leave warning (see
+ * setLeaveWarning()); true goes on. Default `window.confirm()`, or true where there is none.
+ *
  * `onVerifyAdminEmail()`: called, not awaited, when a sign-in is held on the administration email
  * verification (`state.verifyAdminEmail`), so that the caller can load what renders it (app.js:
  * the protected entry). What it throws or rejects with is ignored.
@@ -115,7 +121,7 @@ export function redirectTarget( target, where ) {
  * it (app.js: the protected entry, whose markup renderer the shell's forbidden screen takes). A 403
  * is only ever answered to a signed-in user. What it throws or rejects with is ignored.
  */
-export function createRouter( { api, history, location, reactive = ( value ) => value, onManifest, onForbidden, onVerifyAdminEmail } ) {
+export function createRouter( { api, history, location, reactive = ( value ) => value, onManifest, onForbidden, onVerifyAdminEmail, confirm: confirmLeave = ( message ) => ( typeof globalThis.confirm === 'function' ? globalThis.confirm( message ) : true ) } ) {
 	const state = reactive( {
 		manifest: null,
 		page: null,
@@ -131,13 +137,26 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 		// Bumped by every navigation asked for from outside the frame of a legacy screen
 		// (links, Back/Forward, sign-in), also one to the URL already shown.
 		visits: 0,
+		// Whether the page shown was asked for in place (navigate()'s `inPlace`: a live search):
+		// another query of the screen already shown, which the page host shows in the same page.
+		inPlace: false,
 	} );
 	let sequence = 0;
 	let navigations = 0; // Every accepted navigate() and expire().
 	let activeBase = null; // The API base the router last chose for the client.
 	let loadedKey = null;
+	// The history entry of the page shown (see writeHistory()), and the popstates of the router's own
+	// history.go() still to come, which are not navigations.
+	let shownIndex = null;
+	let ownTraversals = 0;
+	// The history entries of the page shown that only setAddress() tells apart, by position (its
+	// first entry and those setAddress() wrote), and what the page does when Back or Forward moves
+	// between them (setAddressHandler()), or null.
+	let addressEntries = new Set();
+	let addressHandler = null;
 	let sessionFailed = false; // start() could not probe the session; refresh() probes again.
 	let dirty = false; // The page shown reports unsaved changes (see setDirty()).
+	let leaveWarning = null; // What to ask before leaving the page shown (see setLeaveWarning()).
 	let shownUrl = null; // The address of the page shown (path and query).
 	let previous = null; // The address of the page shown before it, see previousUrl().
 	const observers = new Set();
@@ -189,6 +208,15 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 
 	api.onUnauthorized?.( expire );
 
+	// Every entry the router writes holds its position in the history (`wpAdminIndex`), so that a
+	// traversal can be measured and undone; an entry without one (the first page loaded) is 0.
+	const indexOf = ( entry ) => ( Number.isInteger( entry?.wpAdminIndex ) ? entry.wpAdminIndex : 0 );
+	const entryIndex = () => indexOf( history.state );
+	function writeHistory( push, url ) {
+		const entry = { wpAdminIndex: entryIndex() + ( push ? 1 : 0 ) };
+		( push ? history.pushState : history.replaceState ).call( history, entry, '', url );
+	}
+
 	const routerParams = ( where ) => {
 		const { context, path } = toPagePath( where );
 		return context === 'site' ? { path } : { path, context };
@@ -207,6 +235,7 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 		state.forbiddenMarkup = null;
 		// Leaving the verification another way skips it, as leaving the classic screen does.
 		state.verifyAdminEmail = null;
+		addressEntries = new Set();
 		useBase( siteBase( location ) );
 		try {
 			const manifest = answer ?? await api.get( ROUTER_ROUTE, routerParams( location ) );
@@ -226,7 +255,7 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 					loadDocument( target.url );
 					return;
 				}
-				history.replaceState( null, '', target.url );
+				writeHistory( false, target.url );
 				await load( null, hops + 1 );
 				return;
 			}
@@ -239,6 +268,8 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 			state.manifest = manifest;
 			state.page = manifest.page ?? null;
 			loadedKey = currentUrl();
+			shownIndex = entryIndex();
+			addressEntries = new Set( [ shownIndex ] );
 			if ( shownUrl !== null && shownUrl !== loadedKey ) {
 				previous = shownUrl;
 			}
@@ -326,25 +357,127 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 	 * this navigation is out of date and refused (resolves false), so that a slow answer
 	 * about an older frame navigation never overrides a newer one.
 	 *
+	 * `inPlace`: another query of the screen shown (a live search), which the page already shown
+	 * takes in place (`state.inPlace`) instead of a new page.
+	 *
+	 * While the page shown has a leave warning (setLeaveWarning()), a navigation to another
+	 * address asks it first (`confirm`, as a browser asks a classic screen's `beforeunload`); a
+	 * declined one is refused (resolves false) and the address is put back: Back or Forward is undone
+	 * with history.go(), so the history keeps every entry. An adopted or in-place navigation never asks.
+	 *
 	 * @returns {Promise<boolean>} Whether the navigation was accepted.
 	 */
-	async function navigate( url, { replace = false, adopt = false, manifest = null, since } = {} ) {
+	async function navigate( url, { replace = false, adopt = false, manifest = null, since, inPlace = false } = {} ) {
 		if ( since !== undefined && since !== navigations ) {
+			return false;
+		}
+		const target = new URL( url, location.origin );
+		const next = target.pathname + target.search;
+		if ( leaveWarning !== null && ! adopt && ! inPlace && next !== loadedKey && ! confirmLeave( leaveWarning ) ) {
+			// Back or Forward already moved the address: the move is undone, so the history stays as
+			// it was. Without the shown entry's position, Back is undone by pushing the address again.
+			if ( loadedKey !== null && currentUrl() !== loadedKey ) {
+				const moved = shownIndex === null || typeof history.go !== 'function' ? 0 : shownIndex - entryIndex();
+				if ( moved !== 0 ) {
+					ownTraversals++;
+					history.go( moved );
+				} else {
+					writeHistory( true, loadedKey );
+				}
+			}
 			return false;
 		}
 		navigations++;
 		if ( ! adopt ) {
 			state.visits++;
 		}
-		const target = new URL( url, location.origin );
-		const next = target.pathname + target.search;
+		state.inPlace = inPlace === true;
 		if ( state.status === 'ready' && next === loadedKey && next === currentUrl() ) {
 			return true;
 		}
 		if ( next !== currentUrl() ) {
-			( replace || adopt ? history.replaceState : history.pushState ).call( history, null, '', next + target.hash );
+			writeHistory( ! ( replace || adopt ), next + target.hash );
 		}
 		await load( manifest );
+		return true;
+	}
+
+	/**
+	 * Changes the address of the page shown to another query of the same screen, without reading
+	 * the router: the history entry is pushed (or replaced with `replace`), stamped with its
+	 * position as every entry the router writes, and the page shown stays mounted with its state
+	 * (`state.inPlace`), as theme.js's router changes the address of its search and details. Back
+	 * and Forward between the page's entries tell the page that set a handler (setAddressHandler());
+	 * without one, each is a navigation of its own (popstate), which reads it.
+	 *
+	 * Refused (false, nothing changed) unless a page is shown and the address is the same origin and
+	 * path as the one shown.
+	 *
+	 * @param {string} url Address of the page shown, with another query.
+	 * @param {{replace?: boolean}} [options]
+	 * @returns {boolean} Whether the address changed.
+	 */
+	function setAddress( url, { replace = false } = {} ) {
+		const target = new URL( url, location.origin );
+		if ( state.status !== 'ready' || loadedKey === null || target.origin !== location.origin || target.pathname !== new URL( loadedKey, location.origin ).pathname ) {
+			return false;
+		}
+		const next = target.pathname + target.search;
+		if ( next !== currentUrl() ) {
+			writeHistory( ! replace, next + target.hash );
+		}
+		navigations++;
+		state.inPlace = true;
+		loadedKey = next;
+		shownUrl = next;
+		shownIndex = entryIndex();
+		// A push drops the entries after it, as the browser does.
+		addressEntries = new Set( [ ...addressEntries ].filter( ( index ) => index < shownIndex ) );
+		addressEntries.add( shownIndex );
+		return true;
+	}
+
+	/**
+	 * Sets what the page shown does when Back or Forward moves between its own entries: its first
+	 * one and those setAddress() wrote for it. The handler is called with the address (path and
+	 * query) instead of a navigation: no router read, no leave question (setLeaveWarning()), the
+	 * page stays mounted and reacts to the address, as theme.js's router closes the details on
+	 * Back. Any other popstate is a navigation, as before. A page opts in; the page host removes
+	 * the handler when the page changes or goes.
+	 *
+	 * @param {((url: string) => void)|null} handler The handler, or null for none.
+	 * @returns {() => void} Removes the handler, if it is still the one set.
+	 */
+	function setAddressHandler( handler ) {
+		const own = typeof handler === 'function' ? handler : null;
+		addressHandler = own;
+		return () => {
+			if ( addressHandler === own ) {
+				addressHandler = null;
+			}
+		};
+	}
+
+	/**
+	 * Whether a popstate moved between two entries of the page shown (see setAddressHandler()):
+	 * then the page is told, and nothing else happens.
+	 */
+	function addressTraversal() {
+		const url = currentUrl();
+		const index = entryIndex();
+		if ( addressHandler === null || state.status !== 'ready' || loadedKey === null || index === shownIndex || ! addressEntries.has( index ) || location.pathname !== new URL( loadedKey, location.origin ).pathname ) {
+			return false;
+		}
+		navigations++;
+		state.inPlace = true;
+		loadedKey = url;
+		shownUrl = url;
+		shownIndex = index;
+		try {
+			addressHandler( url );
+		} catch ( error ) {
+			console.error( error );
+		}
 		return true;
 	}
 
@@ -425,8 +558,12 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 		return true;
 	}
 
-	/** Shows another entry for the page already shown (same URL), e.g. one a plugin now serves. */
+	/**
+	 * Shows another entry for the page already shown (same URL), e.g. one a plugin now serves. It
+	 * is a page of its own, not one taking an in-place navigation (`state.inPlace` is cleared).
+	 */
 	function replacePage( page ) {
+		state.inPlace = false;
 		state.page = page ?? null;
 	}
 
@@ -450,7 +587,19 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 
 	const isDirty = () => dirty;
 
+	/**
+	 * Sets what to ask before a navigation leaves the page shown (see navigate()), or null for
+	 * nothing: a page whose work would be lost (a package queue still running) sets the classic
+	 * text; the page host clears it when the page changes or goes.
+	 *
+	 * @param {string|null} message The question, or null.
+	 */
+	function setLeaveWarning( message ) {
+		leaveWarning = typeof message === 'string' && message !== '' ? message : null;
+	}
+
 	function refresh() {
+		state.inPlace = false;
 		return sessionFailed ? start() : load();
 	}
 
@@ -478,7 +627,7 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 			navigations++;
 			loadedKey = null;
 			if ( target !== currentUrl() ) {
-				history.replaceState( null, '', target );
+				writeHistory( false, target );
 			}
 			// Answered on the site it was decided on: its lifespan is the one the answer stores.
 			verifyBase = siteBase( where );
@@ -533,14 +682,25 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 		toLogin();
 	}
 
-	function isInterceptable( event, anchor ) {
+	/**
+	 * Whether a click on a link opens through the router: a same-origin admin link, opened in this
+	 * window. That is the one link-routing rule for every page, the markup plugins print
+	 * included: a relative `*.php` link is resolved by the browser against the admin address shown,
+	 * and a `target` of `_self`, `_top` or `_parent` still opens here when the admin is the top
+	 * document (it is no frame, so they name this window). Any other target, a download, `rel`
+	 * external, a modifier key or another button is the browser's.
+	 */
+	function isInterceptable( event, anchor, topDocument ) {
 		if ( ! anchor || event.defaultPrevented || event.button !== 0 ) {
 			return false;
 		}
 		if ( event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
 			return false;
 		}
-		if ( anchor.hasAttribute( 'target' ) || anchor.hasAttribute( 'download' ) ) {
+		if ( anchor.hasAttribute( 'download' ) ) {
+			return false;
+		}
+		if ( anchor.hasAttribute( 'target' ) && ! ( topDocument && SAME_WINDOW_TARGETS.has( String( anchor.getAttribute( 'target' ) ?? '' ).toLowerCase() ) ) ) {
 			return false;
 		}
 		if ( /\bexternal\b/i.test( anchor.getAttribute( 'rel' ) ?? '' ) ) {
@@ -562,14 +722,26 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 	function listen( { window: win, document: doc } ) {
 		doc.addEventListener( 'click', ( event ) => {
 			const anchor = event.target?.closest?.( 'a[href]' );
-			if ( isInterceptable( event, anchor ) ) {
+			if ( isInterceptable( event, anchor, shouldBoot( win ) ) ) {
 				event.preventDefault();
 				const url = new URL( anchor.href );
 				navigate( url.pathname + url.search + url.hash );
 			}
 		} );
-		win.addEventListener( 'popstate', () => navigate( currentUrl() ) );
+		win.addEventListener( 'popstate', () => {
+			// The router's own undo of a declined Back or Forward: back on the page shown, nothing to do.
+			if ( ownTraversals > 0 ) {
+				ownTraversals--;
+				if ( currentUrl() === loadedKey ) {
+					return Promise.resolve( true );
+				}
+			}
+			if ( addressTraversal() ) {
+				return Promise.resolve( true );
+			}
+			return navigate( currentUrl() );
+		} );
 	}
 
-	return { state, start, navigate, follow, previousUrl, navigationCount, lookup, fetchManifest, applyManifest, replacePage, observe, currentUrl, setDirty, isDirty, refresh, login, answerAdminEmail, signOut, expire, listen };
+	return { state, start, navigate, setAddress, setAddressHandler, follow, previousUrl, navigationCount, lookup, fetchManifest, applyManifest, replacePage, observe, currentUrl, setDirty, isDirty, setLeaveWarning, refresh, login, answerAdminEmail, signOut, expire, listen };
 }

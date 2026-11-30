@@ -2,7 +2,7 @@ import { test } from './helpers/node-test-shim.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { classifyStatic, mayServe } from '../server/tiers.mjs';
 import { COMPONENT_ID } from '../server/auth.mjs';
 
@@ -10,7 +10,7 @@ import { COMPONENT_ID } from '../server/auth.mjs';
 // classifies it; what every signed-in user loads is shared; no page's file is shared or needed by a
 // shared one.
 
-const SITE = new URL( '../site/', import.meta.url ).pathname;
+const SITE = fileURLToPath( new URL( '../site/', import.meta.url ) );
 const PROTECTED_ENTRY = '/runtime/protected.js';
 const VENDOR = '/vendor/vue.esm-browser.prod.js';
 const LIST_FILES = [ '/public-files.json', '/shared-files.json' ];
@@ -143,6 +143,17 @@ test( 'the list table layer, InertHtml and the Quicktags editor are shared, not 
 		'/components/core/list-table-parts/comments-bubble.js', '/components/core/list-table-parts/list-page.js',
 		// The parts the Users and Profile pages share (a page's own files are served only to users who may open it).
 		'/components/core/list-table-parts/plugin-note.js', '/components/core/list-table-parts/new-password-notice.js',
+		// The package layer the Plugins pages share with Themes and Updates: the queue, the updates.js
+		// events, the held credentials, the Connection Information and plugin information dialogs.
+		'/components/core/package-parts/queue.js', '/components/core/package-parts/events.js', '/components/core/package-parts/credentials.js',
+		// The queue's shell, its leave warning and the live search both Plugins pages use.
+		'/components/core/package-parts/runner.js', '/components/core/package-parts/leave-warning.js', '/components/core/list-table-parts/live-search.js',
+		// What the package pages share around the queue: navigation, the information dialog's state, fatal answers, dropped jobs.
+		'/components/core/package-parts/page-actions.js', '/components/core/package-parts/upload-flow.js',
+		// The upload result's overwrite comparison, the same on Add Plugins and Add Themes.
+		'/components/core/package-parts/upload-result.js',
+		'/contracts/core/filesystem-credentials.js', '/components/core/filesystem-credentials.js',
+		'/contracts/core/plugin-information.js', '/components/core/plugin-information.js',
 	] ) {
 		assert.ok( sharedSet.has( file ), `${ file } is shared` );
 		assert.equal( tierOf( file ).tier, 'shared', file );
@@ -150,7 +161,7 @@ test( 'the list table layer, InertHtml and the Quicktags editor are shared, not 
 			assert.notEqual( contracts.get( file )?.page, true, `${ file } is not a page contract` );
 		}
 	}
-	for ( const entry of [ '/components/core/list-table.js', '/components/core/inline-edit.js', '/components/core/terms-checklist.js', '/components/core/tags-suggest.js', '/components/core/user-password.js', '/components/core/admin-email-confirm.js', '/components/core/list-table-parts/list-page.js', '/components/core/list-table-parts/row-actions.js' ] ) {
+	for ( const entry of [ '/components/core/list-table.js', '/components/core/inline-edit.js', '/components/core/terms-checklist.js', '/components/core/tags-suggest.js', '/components/core/user-password.js', '/components/core/admin-email-confirm.js', '/components/core/list-table-parts/list-page.js', '/components/core/list-table-parts/row-actions.js', '/components/core/filesystem-credentials.js', '/components/core/plugin-information.js', '/components/core/package-parts/queue.js', '/components/core/package-parts/events.js', '/components/core/package-parts/credentials.js', '/components/core/package-parts/runner.js', '/components/core/package-parts/leave-warning.js', '/components/core/package-parts/page-actions.js', '/components/core/package-parts/upload-flow.js', '/components/core/package-parts/upload-result.js', '/components/core/list-table-parts/live-search.js' ] ) {
 		for ( const file of walk( entry ) ) {
 			assert.ok( sharedSet.has( file ) || publicSet.has( file ), `${ file }, which ${ entry } imports, is shared` );
 		}

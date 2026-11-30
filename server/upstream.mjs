@@ -14,12 +14,20 @@ const CLIENT_ADDRESS = new Set( [ 'forwarded', 'x-real-ip' ] );
  *
  * Returns 'proxy' (forward to WordPress), 'notfound' (never forwarded) or 'spa' (static file or index.html).
  *
+ * A GET or HEAD of theme-editor.php or plugin-editor.php (and their network forms) whose query has
+ * both `wp_scrape_key` and `wp_scrape_nonce` is proxied whatever Sec-Fetch-Dest says; no other
+ * screen is: it is wp_edit_theme_plugin_file()'s loopback, the request WordPress
+ * makes to its own theme-editor.php or plugin-editor.php (admin_url(), which after the cut-over is
+ * this admin) to check that an edited active PHP file still runs. Answered with the static shell,
+ * it would hold no scrape result and every such edit would be reverted.
+ *
  * @param {string} method
  * @param {string} pathname
  * @param {string|undefined} secFetchDest Absent means a document (curl, old browsers).
  * @param {string|undefined} frameHeader Value of X-WP-Admin-Frame.
+ * @param {string} [search] Query string, with or without the leading `?`.
  */
-export function classify( method, pathname, secFetchDest, frameHeader ) {
+export function classify( method, pathname, secFetchDest, frameHeader, search = '' ) {
 	// A site prefix never changes how a path is treated.
 	const rest = pathname.replace( SITE_PREFIX, '' );
 
@@ -51,11 +59,23 @@ export function classify( method, pathname, secFetchDest, frameHeader ) {
 	if ( method !== 'GET' && method !== 'HEAD' ) {
 		return 'proxy';
 	}
-	if ( frameHeader === '1' ) {
+	if ( frameHeader === '1' || isScrapeLoopback( inside, search ) ) {
 		return 'proxy';
 	}
 	const dest = secFetchDest || 'document';
 	return dest === 'document' ? 'spa' : 'proxy';
+}
+
+// The screens wp_edit_theme_plugin_file() loops back to (admin_url(), in the site or network admin).
+const SCRAPE_TARGETS = /^(?:network\/)?(?:theme|plugin)-editor\.php$/;
+
+/** Whether a request of a file editor (`inside`: the path under wp-admin/) carries both scrape parameters. */
+function isScrapeLoopback( inside, search ) {
+	if ( ! SCRAPE_TARGETS.test( inside ) ) {
+		return false;
+	}
+	const params = new URLSearchParams( String( search ).startsWith( '?' ) ? search.slice( 1 ) : String( search ) );
+	return ( params.get( 'wp_scrape_key' ) ?? '' ) !== '' && ( params.get( 'wp_scrape_nonce' ) ?? '' ) !== '';
 }
 
 /**
@@ -175,23 +195,55 @@ export function isSignOut( method, pathname, search, headers = {} ) {
 
 const USERS_ROUTE = /^\/wp\/v2\/users(?:\/|$)/i;
 const USER_SCREENS = /^\/wp-admin\/(?:network\/|user\/)?(?:user-edit|users|profile)\.php$/i;
+// The native plugin writes (wp-admin/v1/plugins and every route under it) and core's.
+const PLUGINS_ROUTE = /^\/(?:wp-admin\/v1|wp\/v2)\/plugins(?:\/|$)/i;
+const PLUGIN_SCREENS = /^\/wp-admin\/(?:network\/)?plugins\.php$/i;
+const UPDATE_SCREENS = /^\/wp-admin\/(?:network\/)?update\.php$/i;
+// The native theme writes (wp-admin/v1/themes and every route under it) and the file editors' save.
+const THEMES_ROUTE = /^\/wp-admin\/v1\/themes(?:\/|$)/i;
+const FILE_SAVE_ROUTE = /^\/wp-admin\/v1\/file-editor\/save\/?$/i;
+const THEME_SCREENS = /^\/wp-admin\/(?:network\/)?themes\.php$/i;
+const FILE_EDITOR_SCREENS = /^\/wp-admin\/(?:network\/)?(?:theme|plugin)-editor\.php$/i;
 
-/** A REST route as WordPress compares it: leading slash, any letter case. */
-const isUsersRoute = ( route ) => typeof route === 'string' && USERS_ROUTE.test( '/' + route.replace( /^\/+/, '' ) );
+/** Whether a REST route, as WordPress compares it (leading slash, any letter case), matches `pattern`. */
+const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.test( '/' + route.replace( /^\/+/, '' ) );
 
 /**
- * Whether a proxied request may change the capabilities of the user making it: any write
- * (a method other than GET or HEAD, given directly or through `_method` or
- * X-HTTP-Method-Override) to core's `wp/v2/users` REST route (by path or `rest_route`) or to the
- * classic user-edit.php, users.php and profile.php screens, with or without a site prefix. The
- * proxy then forgets that user's cached page components. Other users' entries expire by
- * themselves.
+ * Whether a proxied request may change the capabilities of the user making it. The proxy then
+ * forgets that user's cached page components, so a page the change hides goes at once, not when
+ * the entry expires. Other users' entries expire by themselves. It matches, with or without a site
+ * prefix:
+ *
+ * - any write (a method other than GET or HEAD, given directly or through `_method` or
+ *   X-HTTP-Method-Override) to core's `wp/v2/users` REST route (by path or `rest_route`) or to the
+ *   classic user-edit.php, users.php and profile.php screens;
+ * - any write to the native `wp-admin/v1/plugins` routes (the route itself and every route under
+ *   it) or to core's `wp/v2/plugins`, by path or `rest_route`, and to the classic plugins.php;
+ * - plugins.php with a non-empty `action` or `action2` in the query, whatever the method (classic
+ *   activates and deactivates with a GET), and update.php with an `action` (it installs, updates
+ *   and activates with a GET);
+ * - any write to the native `wp-admin/v1/themes` routes (the route itself and every route under
+ *   it) and to `wp-admin/v1/file-editor/save`, by path or `rest_route`; themes.php with a non-empty
+ *   `action` in the query, whatever the method (classic switches and deletes with a GET), or any
+ *   write to it; any write to the classic theme-editor.php and plugin-editor.php.
+ *
+ * Plugins are here because activating, deactivating, updating or deleting a plugin can add or
+ * remove capabilities: a plugin may grant them on activation (`add_cap()`, `user_has_cap`) and
+ * take them away when it goes. Themes and the file editors are here for the same reason: a
+ * theme's `functions.php` runs once it is active, so switching to a theme, updating or deleting
+ * one, or saving an edited active file (a theme's or a plugin's) can add or remove them.
  *
  * It does not match the native user pages' writes, which go to `wp-admin/v1/users/*`: none of
  * those routes can change the signed-in user's own capabilities (the bulk role change skips
  * one's own ID, the profile save drops one's own role, delete refuses oneself, Remove is per
  * site and the REST router checks capabilities on every request). A future route that can (a
  * super admin grant in the network batch, say) must be added here.
+ *
+ * It does not match admin-ajax.php: the classic plugin and update writes the screens still on the
+ * legacy path send there (network/plugins.php, update-core.php), the classic editors' Ajax save
+ * (`edit-theme-plugin-file`) and the Customizer's `customize_save` (which can switch the theme)
+ * carry their action in the body, which the proxy does not read. The cached entry's 30-second
+ * lifetime bounds those.
  *
  * @param {string} method
  * @param {string} pathname Decoded path.
@@ -200,13 +252,21 @@ const isUsersRoute = ( route ) => typeof route === 'string' && USERS_ROUTE.test(
  */
 export function changesOwnCapabilities( method, pathname, search, headers = {} ) {
 	const params = new URLSearchParams( search.startsWith( '?' ) ? search.slice( 1 ) : search );
+	const rest = pathname.replace( SITE_PREFIX, '' );
+	const given = ( name ) => ( params.get( name ) ?? '' ) !== '';
+	// The classic screens that write with a GET.
+	if ( ( PLUGIN_SCREENS.test( rest ) && ( given( 'action' ) || given( 'action2' ) ) ) || ( ( UPDATE_SCREENS.test( rest ) || THEME_SCREENS.test( rest ) ) && given( 'action' ) ) ) {
+		return true;
+	}
 	const override = String( params.get( '_method' ) ?? headers[ 'x-http-method-override' ] ?? '' ).toUpperCase();
 	const effective = override !== '' ? override : String( method ).toUpperCase();
 	const read = ( m ) => m === 'GET' || m === 'HEAD';
 	if ( read( String( method ).toUpperCase() ) && read( effective ) ) {
 		return false;
 	}
-	const rest = pathname.replace( SITE_PREFIX, '' );
 	const json = /^\/wp-json(?=\/|$)/i;
-	return USER_SCREENS.test( rest ) || ( json.test( rest ) && isUsersRoute( rest.replace( json, '' ) ) ) || isUsersRoute( params.get( 'rest_route' ) );
+	const route = json.test( rest ) ? rest.replace( json, '' ) : null;
+	const restRoute = params.get( 'rest_route' );
+	return [ USER_SCREENS, PLUGIN_SCREENS, THEME_SCREENS, FILE_EDITOR_SCREENS ].some( ( pattern ) => pattern.test( rest ) )
+		|| [ USERS_ROUTE, PLUGINS_ROUTE, THEMES_ROUTE, FILE_SAVE_ROUTE ].some( ( pattern ) => routeMatches( pattern, route ) || routeMatches( pattern, restRoute ) );
 }

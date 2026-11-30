@@ -2,10 +2,11 @@ import { test } from './helpers/node-test-shim.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // What an anonymous visitor can load must be exactly what the sign-in and error screens need.
 
-const SITE = new URL( '../site/', import.meta.url ).pathname;
+const SITE = fileURLToPath( new URL( '../site/', import.meta.url ) );
 const PROTECTED_ENTRY = '/runtime/protected.js';
 const VENDOR = '/vendor/vue.esm-browser.prod.js';
 const read = ( file ) => fs.readFileSync( path.join( SITE, file ), 'utf8' );
@@ -117,6 +118,12 @@ test( 'the protected areas are not public', () => {
 		'/runtime/password-strength.js', '/contracts/core/user-password.js', '/components/core/user-password.js',
 		// The admin email verification after sign-in (Step 3f): shared, never public.
 		'/contracts/core/admin-email-confirm.js', '/components/core/admin-email-confirm.js',
+		// The package layer of the Plugins pages (Step 3g): shared, never public.
+		'/components/core/package-parts/queue.js', '/components/core/package-parts/events.js', '/components/core/package-parts/credentials.js',
+		'/components/core/package-parts/runner.js', '/components/core/list-table-parts/live-search.js',
+		'/components/core/package-parts/leave-warning.js',
+		'/contracts/core/filesystem-credentials.js', '/components/core/filesystem-credentials.js',
+		'/contracts/core/plugin-information.js', '/components/core/plugin-information.js',
 		'/styles/frame.css', '/styles/kit.css', '/public-files.json', '/shared-files.json' ] ) {
 		assert.ok( ! isPublic( file ), file );
 	}

@@ -76,8 +76,9 @@ test( 'contract files have exactly the required shape', () => {
 		// 1.1.0: notices with `html`, captured from the page's classic admin notices; the frame's `frameChannel`.
 		// 1.2.0: the frame's `screenOptions.set()` takes `tableColumnsLegend`.
 		// 1.3.0: the page's heading is its data's `heading.title` when it gives one.
+		// 1.4.0: `heading.inPage` leaves the h1 to the page.
 		// 1.1.0 (admin-bar): the optional `homeUrl`, for the site link.
-		assert.equal( contract.version, name === 'frame' ? '1.3.0' : name === 'notices' || name === 'admin-bar' ? '1.1.0' : '1.0.0', name );
+		assert.equal( contract.version, name === 'frame' ? '1.4.0' : name === 'notices' || name === 'admin-bar' ? '1.1.0' : '1.0.0', name );
 		assert.deepEqual( Object.keys( contract.slots ), SLOTS[ name ], name + ' slots' );
 		for ( const slot of Object.values( contract.slots ) ) {
 			assert.deepEqual( Object.keys( slot ), [ 'props' ] );
@@ -358,6 +359,144 @@ test( 'PageHost shows the data\'s heading.title in the h1 when it gives one, as 
 	assert.equal( await heading( {} ), 'Title of acme.php' );
 } );
 
+test( 'PageHost leaves the h1 to a page whose data says heading.inPage', async () => {
+	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'div', { class: 'about__header' }, [ h( 'h1', { tabindex: '-1' }, 'Own' ) ] ); } } );
+	const contract = { contract: { id: 'acme/own', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	const page = pageFor( 'about.php', 'acme/own', { module: module( Page, contract ), data: { heading: { inPage: true } } } );
+	const view = mount( () => h( PageHost, { page } ) );
+	await flush();
+	const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( headings.length, 1 );
+	assert.equal( textOf( headings[ 0 ] ), 'Own' );
+	assert.equal( hasClass( headings[ 0 ], 'wp-heading-inline' ), false );
+} );
+
+test( 'PageHost focuses the page\'s own h1 after a navigation when heading.inPage', async () => {
+	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'div', [ h( 'h1', { tabindex: '-1' }, 'Own ' + this.page.path ) ] ); } } );
+	const contract = { contract: { id: 'acme/own', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	const specifier = module( Page, contract );
+	const current = Vue.shallowRef( pageFor( 'a.php', 'acme/own', { module: specifier, data: { heading: { inPage: true } } } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ) );
+	await flush();
+	assert.equal( render.focused, null, 'no focus move on the first page' );
+	// The fake DOM has no querySelector (enabling it for the file would make code that feature-detects a real DOM take it for one).
+	find( view.container, byTag( 'main' ) ).querySelector = ( selector ) => find( find( view.container, byTag( 'main' ) ), byTag( selector ) );
+	current.value = pageFor( 'b.php', 'acme/own', { module: specifier, data: { heading: { inPage: true } } } );
+	await flush();
+	const heading = find( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( textOf( heading ), 'Own b.php' );
+	assert.ok( render.focused === heading, 'the page\'s own h1 has focus' );
+} );
+
+// A page with its own h1 whose navigation is left (or fails) before the h1 shows leaves no pending focus behind.
+const OwnHeading = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'div', [ h( 'h1', { tabindex: '-1' }, 'Own ' + this.page.path ) ] ); } } );
+const ownContract = { contract: { id: 'acme/own', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+const inPage = ( path, component, extra = {} ) => pageFor( path, component, { data: { heading: { inPage: true } }, ...extra } );
+// The fake DOM has no querySelector (enabling it for the file would make code that feature-detects a real DOM take it for one).
+const withQueries = ( view ) => {
+	const main = find( view.container, byTag( 'main' ) );
+	main.querySelector = ( selector ) => find( main, byTag( selector ) );
+};
+function legacyStub() {
+	globalThis.__modules[ '/contracts/core/legacy.js' ] = { default: { id: 'core/legacy', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	globalThis.__modules[ '/components/core/legacy.js' ] = { default: defineComponent( { render: () => h( 'div', { class: 'legacy-stub' } ) } ) };
+}
+const pendingModule = () => {
+	const specifier = 'pending' + seq++;
+	globalThis.__modules[ '/m/' + specifier + '.js' ] = new Promise( () => {} );
+	loader.applyImportMap( { [ specifier ]: '/m/' + specifier + '.js' } );
+	return specifier;
+};
+
+test( 'PageHost leaves focus in a classic screen reached from a page with its own h1 that never showed', async () => {
+	legacyStub();
+	const current = Vue.shallowRef( inPage( 'a.php', 'acme/own', { module: module( OwnHeading, ownContract ) } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ) );
+	await flush();
+	withQueries( view );
+	current.value = inPage( 'b.php', 'acme/own', { module: pendingModule() } );
+	await flush();
+	current.value = pageFor( 'tools.php', 'core/legacy' );
+	await flush();
+	assert.ok( find( view.container, byClass( 'legacy-stub' ) ), 'the classic screen is shown' );
+	// The classic screen's contract is resolved again (contracts.onChange), as a configuration change does.
+	contracts.configure( { replacements: {}, slots: { 'core/legacy': {} } } );
+	await flush();
+	assert.ok( render.focused === null, 'focus has not moved' );
+} );
+
+test( 'PageHost renders its h1 for a page with its own h1 whose implementation cannot be shown', async ( t ) => {
+	quiet( t );
+	globalThis.__modules[ '/contracts/core/own-broken.js' ] = new SyntaxError( 'Unexpected token' );
+	globalThis.__modules[ '/components/core/own-broken.js' ] = { default: OwnHeading };
+	const view = mount( () => h( PageHost, { page: inPage( 'own-broken.php', 'core/own-broken' ) } ), { provide: { notices: { add() {} } } } );
+	await flush();
+	const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( headings.length, 1 );
+	assert.ok( hasClass( headings[ 0 ], 'wp-heading-inline' ) );
+	assert.equal( textOf( headings[ 0 ] ), 'Title of own-broken.php' );
+	assert.ok( find( view.container, byClass( 'contracted-failure' ) ), 'with the failure message' );
+} );
+
+test( 'PageHost focuses its h1 after a navigation to a page with its own h1 that fails, and nothing once it shows later', async ( t ) => {
+	quiet( t );
+	globalThis.__modules[ '/contracts/core/own-later.js' ] = new SyntaxError( 'Unexpected token' );
+	globalThis.__modules[ '/components/core/own-later.js' ] = { default: OwnHeading };
+	const current = Vue.shallowRef( inPage( 'a.php', 'acme/own', { module: module( OwnHeading, ownContract ) } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ), { provide: { notices: { add() {} } } } );
+	await flush();
+	withQueries( view );
+	current.value = inPage( 'own-later.php', 'core/own-later' );
+	await flush();
+	const host = find( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.ok( hasClass( host, 'wp-heading-inline' ) );
+	assert.ok( render.focused === host, 'the host\'s h1 has focus' );
+	// The contract loads after all (resolved again on a configuration change): its h1 shows, focus stays.
+	globalThis.__modules[ '/contracts/core/own-later.js' ] = { default: { id: 'core/own-later', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	contracts.configure( { replacements: {}, slots: { 'core/own-later': {} } } );
+	await flush();
+	const own = find( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( textOf( own ), 'Own own-later.php' );
+	assert.ok( render.focused !== own, 'the page\'s own h1 does not take focus' );
+} );
+
+test( 'PageHost leaves focus in a classic screen reached from a refused page with its own h1', async ( t ) => {
+	quiet( t );
+	legacyStub();
+	globalThis.__modules[ '/contracts/core/own-refused.js' ] = refusedModule();
+	globalThis.__modules[ '/components/core/own-refused.js' ] = refusedModule();
+	const current = Vue.shallowRef( inPage( 'a.php', 'acme/own', { module: module( OwnHeading, ownContract ) } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ) );
+	await flush();
+	current.value = inPage( 'own-refused.php', 'core/own-refused' );
+	await flush();
+	assert.equal( find( view.container, byTag( 'main' ) ).props[ 'data-kind' ], 'forbidden' );
+	current.value = pageFor( 'tools.php', 'core/legacy' );
+	await flush();
+	withQueries( view );
+	contracts.configure( { replacements: {}, slots: { 'core/legacy': {} } } );
+	await flush();
+	assert.ok( find( view.container, byClass( 'legacy-stub' ) ), 'the classic screen is shown' );
+	assert.ok( render.focused === null, 'focus has not moved' );
+} );
+
+const keepsHostHeading = ( name, data, text ) => test( 'PageHost keeps its h1 without heading.inPage: ' + name, async () => {
+	const Page = defineComponent( { props: [ 'data', 'page' ], render() { return h( 'p', 'page' ); } } );
+	const contract = { contract: { id: 'acme/page', version: '1.0.0', props: {}, slots: {}, emits: [] } };
+	const page = pageFor( 'acme.php', 'acme/page', { module: module( Page, contract ), data } );
+	const view = mount( () => h( PageHost, { page } ) );
+	await flush();
+	const headings = findAll( find( view.container, byTag( 'main' ) ), byTag( 'h1' ) );
+	assert.equal( headings.length, 1 );
+	assert.ok( hasClass( headings[ 0 ], 'wp-heading-inline' ) );
+	assert.equal( textOf( headings[ 0 ] ), text );
+	view.app.unmount();
+} );
+keepsHostHeading( 'heading.title', { heading: { title: 'X' } }, 'X' );
+keepsHostHeading( 'inPage false', { heading: { title: 'X', inPage: false } }, 'X' );
+keepsHostHeading( 'a non-true inPage', { heading: { inPage: 'yes' } }, 'Title of acme.php' );
+keepsHostHeading( 'no heading', {}, 'Title of acme.php' );
+
 test( 'PageHost shows a translated message, and no notice, for a core contract that cannot be resolved', async ( t ) => {
 	const warnings = quiet( t );
 	const notices = [];
@@ -474,6 +613,41 @@ test( 'PageHost renders a fresh page on a path change and moves focus to the hea
 	assert.equal( textOf( heading ), 'Title of b.php' );
 	assert.equal( render.focused, heading );
 	assert.equal( heading.props.tabindex, '-1' );
+} );
+
+test( 'PageHost keeps the page on an in-place navigation to another query of the same screen: same instance, no focus move', async () => {
+	let mounts = 0;
+	const Page = defineComponent( { props: [ 'page', 'data' ], mounted: () => mounts++, render() { return h( 'p', { class: 'p' }, this.data.term ); } } );
+	const specifier = module( Page, { contract: { id: 'acme/searched', version: '1.0.0', props: {}, slots: {}, emits: [] } } );
+	const router = { state: reactive( { inPlace: false } ), setDirty() {}, isDirty: () => false, warnings: [], setLeaveWarning( message ) {
+		this.warnings.push( message );
+	} };
+	const notices = createNotices( { reactive } );
+	const current = Vue.shallowRef( pageFor( 'plugins.php', 'acme/searched', { module: specifier, data: { term: '' } } ) );
+	const view = mount( () => h( PageHost, { page: current.value } ), { provide: { router, notices } } );
+	await flush();
+	notices.add( { type: 'success', message: 'Plugin activated.', scope: 'page' } );
+	const warnings = router.warnings.length;
+
+	router.state.inPlace = true;
+	current.value = pageFor( 'plugins.php?s=seo', 'acme/searched', { module: specifier, data: { term: 'seo' } } );
+	await flush();
+	assert.equal( textOf( find( view.container, byClass( 'p' ) ) ), 'seo', 'The same page gets the new data.' );
+	assert.equal( mounts, 1, 'No new instance.' );
+	assert.equal( render.focused, null, 'Focus stays where it is.' );
+	assert.equal( notices.items.length, 1, 'The page notices stay.' );
+	assert.equal( router.warnings.length, warnings, 'The leave warning is left as it is.' );
+
+	// In place to another screen, or not in place: a new visit.
+	current.value = pageFor( 'plugin-install.php?s=seo', 'acme/searched', { module: specifier, data: { term: 'other' } } );
+	await flush();
+	assert.equal( mounts, 2 );
+	assert.deepEqual( router.warnings.slice( warnings ), [ null ], 'A new visit clears the leave warning.' );
+	router.state.inPlace = false;
+	current.value = pageFor( 'plugin-install.php?s=forms', 'acme/searched', { module: specifier, data: { term: 'forms' } } );
+	await flush();
+	assert.equal( mounts, 3 );
+	assert.equal( render.focused, find( view.container, byTag( 'h1' ) ) );
 } );
 
 test( 'PageHost withdraws the page notices on a path change and when it goes, not the others', async () => {

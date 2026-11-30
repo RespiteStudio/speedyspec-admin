@@ -59,15 +59,18 @@ export const ABORTED = 'admin_request_aborted';
  * A failed request: `status` (0 when WordPress could not be reached), `code` and `message`
  * of the WordPress error, and its `data` (e.g. `params` of `rest_invalid_param`), or null.
  * `message` is empty when the answer was not a WordPress error with a message: callers show
- * their own translated text then, never the code.
+ * their own translated text then, never the code. `headers` are the answer's (`get( name )`),
+ * or null without an answer: e.g. the `X-WP-Upload-Attachment-ID` of an image upload whose
+ * sub-sizes failed.
  */
 export class ApiError extends Error {
-	constructor( { status, code, message, data = null } ) {
+	constructor( { status, code, message, data = null, headers = null } ) {
 		super( message );
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
 		this.data = data;
+		this.headers = headers;
 	}
 }
 
@@ -211,6 +214,7 @@ export function createApi( { fetch, base: initialBase = '/wp-json/' } ) {
 			// Only WordPress's own (translated) message: an empty one is for the caller to word.
 			message: typeof data?.message === 'string' ? data.message : '',
 			data: data?.data && typeof data.data === 'object' ? data.data : null,
+			headers: typeof response.headers?.get === 'function' ? response.headers : null,
 		} );
 
 		// A stale nonce (a tab left open, or a new sign-in elsewhere): fetch a fresh one and retry once.

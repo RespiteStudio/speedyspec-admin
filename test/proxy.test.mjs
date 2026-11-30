@@ -41,7 +41,7 @@ const SECRET = 'test-proxy-secret';
 const ENV = { WP_ADMIN_PROXY_SECRET: SECRET, ADMIN_PUBLIC_URL: 'http://admin.test:8890' };
 const TEST_SHARED = [ '/components/core/menu.js', '/kit/index.js' ];
 
-// The upstream path as WordPress routes it: `/{prefix}/?rest_route=/r&q` is the REST route `/{prefix}/wp-json/r?q`.
+// The upstream path as WordPress routes it: `/{prefix}/index.php?rest_route=/r&q` is the REST route `/{prefix}/wp-json/r?q`.
 // The proxy sends REST requests as `rest_route` (toRestRoute()); the fake WordPress below routes them the same way.
 function asWordPressSees( url ) {
 	const q = url.indexOf( '?' );
@@ -56,7 +56,7 @@ function asWordPressSees( url ) {
 	params.delete( 'rest_route' );
 	const rest = params.toString();
 	// rest_route wins over the path, so `/wp-json/?rest_route=/r` is the route `/r` too.
-	return url.slice( 0, q ).replace( /\/$/, '' ).replace( /\/wp-json$/i, '' ) + '/wp-json' + route + ( rest === '' ? '' : '?' + rest );
+	return url.slice( 0, q ).replace( /\/$/, '' ).replace( /\/(?:wp-json|index\.php)$/i, '' ) + '/wp-json' + route + ( rest === '' ? '' : '?' + rest );
 }
 
 function listen( server ) {
@@ -233,7 +233,7 @@ test( 'end-to-end headers pass through and Host is the upstream host', async () 
 	} } );
 	assert.equal( last.url, '/wp-json/x?y=1' );
 	// Sent as rest_route, which routes in every permalink mode, Plain included.
-	assert.equal( last.rawUrl, '/?rest_route=%2Fx&y=1' );
+	assert.equal( last.rawUrl, '/index.php?rest_route=%2Fx&y=1' );
 	assert.equal( last.headers.host, `127.0.0.1:${proxy.upPort}` );
 	for ( const [ k, v ] of Object.entries( { cookie: 'k=v', origin: 'http://admin.test:8890', 'sec-fetch-site': 'same-origin', 'x-wp-nonce': 'abc', authorization: 'Bearer t', referer: 'http://admin.test:8890/a' } ) ) {
 		assert.equal( last.headers[ k ], v, k );
@@ -443,7 +443,7 @@ test( 'site-prefixed REST and login paths are proxied', async () => {
 	const res = await request( proxy.port, { url: '/sites/3/wp-json/', headers: { cookie: 'c=1' } } );
 	assert.equal( res.status, 200 );
 	assert.equal( last.url, '/site3/wp-json/' );
-	assert.equal( last.rawUrl, '/site3/?rest_route=%2F' );
+	assert.equal( last.rawUrl, '/site3/index.php?rest_route=%2F' );
 } );
 
 test( 'a subsite Location keeps the /sites/{id} prefix', async () => {

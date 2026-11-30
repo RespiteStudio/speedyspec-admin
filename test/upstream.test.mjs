@@ -282,14 +282,14 @@ import { toRestRoute } from '../server/upstream.mjs';
 
 test( 'toRestRoute: a /wp-json path reaches WordPress as ?rest_route=, which works with plain permalinks too', () => {
 	for ( const [ given, expected ] of [
-		[ '/wp-json/', '/?rest_route=%2F' ],
-		[ '/wp-json', '/?rest_route=%2F' ],
-		[ '/wp-json/wp-admin/v1/session', '/?rest_route=%2Fwp-admin%2Fv1%2Fsession' ],
-		[ '/wp-json/x?y=1', '/?rest_route=%2Fx&y=1' ],
-		[ '/wp-json/wp/v2/posts?per_page=2&_fields=id,title', '/?rest_route=%2Fwp%2Fv2%2Fposts&per_page=2&_fields=id,title' ],
-		[ '/site3/wp-json/wp/v2/x', '/site3/?rest_route=%2Fwp%2Fv2%2Fx' ],
-		[ '/WP-JSON/x', '/?rest_route=%2Fx' ],
-		[ '/wp-json/wp/v2/users/me%2Fx', '/?rest_route=%2Fwp%2Fv2%2Fusers%2Fme%2Fx' ],
+		[ '/wp-json/', '/index.php?rest_route=%2F' ],
+		[ '/wp-json', '/index.php?rest_route=%2F' ],
+		[ '/wp-json/wp-admin/v1/session', '/index.php?rest_route=%2Fwp-admin%2Fv1%2Fsession' ],
+		[ '/wp-json/x?y=1', '/index.php?rest_route=%2Fx&y=1' ],
+		[ '/wp-json/wp/v2/posts?per_page=2&_fields=id,title', '/index.php?rest_route=%2Fwp%2Fv2%2Fposts&per_page=2&_fields=id,title' ],
+		[ '/site3/wp-json/wp/v2/x', '/site3/index.php?rest_route=%2Fwp%2Fv2%2Fx' ],
+		[ '/WP-JSON/x', '/index.php?rest_route=%2Fx' ],
+		[ '/wp-json/wp/v2/users/me%2Fx', '/index.php?rest_route=%2Fwp%2Fv2%2Fusers%2Fme%2Fx' ],
 	] ) {
 		assert.equal( toRestRoute( given ), expected, given );
 	}

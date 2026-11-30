@@ -107,12 +107,15 @@ export function resolveUpstream( pathname, sites, base, hostOverride ) {
 const REST_PATH = /^(.*?)\/wp-json(\/.*)?$/i;
 
 /**
- * Turns an upstream `/wp-json/{route}` path (with any site prefix and query) into `/?rest_route={route}`.
+ * Turns an upstream `/wp-json/{route}` path (with any site prefix and query) into
+ * `/index.php?rest_route={route}`.
  *
  * WordPress routes `/wp-json/` only while pretty permalinks are on: with Plain permalinks (and no rewrite
  * rules on the web server) the path answers 404 and the admin could not load. `?rest_route=` reaches the
- * same route in every permalink mode. A path that is not under `/wp-json`, or a request that already names
- * its `rest_route`, is returned unchanged.
+ * same route in every permalink mode. It goes to `index.php` itself, not `/`: a web server may treat `/`
+ * as a static path and refuse methods other than GET and POST (nginx answers 405), which would break every
+ * PUT and DELETE. A path that is not under `/wp-json`, or a request that already names its `rest_route`,
+ * is returned unchanged.
  *
  * @param {string} reqPath Path and query as sent upstream.
  * @returns {string}
@@ -132,7 +135,7 @@ export function toRestRoute( reqPath ) {
 		// A malformed escape is passed on as written; WordPress answers it as an unknown route.
 	}
 	const query = 'rest_route=' + encodeURIComponent( route );
-	return match[ 1 ] + '/?' + query + ( search === '' ? '' : '&' + search );
+	return match[ 1 ] + '/index.php?' + query + ( search === '' ? '' : '&' + search );
 }
 
 /**

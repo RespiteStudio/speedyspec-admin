@@ -277,3 +277,30 @@ test( 'theme and file-editor writes change own capabilities: switching to, updat
 		assert.equal( changesOwnCapabilities( method, path, search ), false, `${ method } ${ path }${ search }` );
 	}
 } );
+
+test( 'changesOwnCapabilities: the Updates writes', () => {
+	for ( const [ method, path, search = '', headers = {} ] of [
+		// The native Updates writes (wp-admin/v1/updates and every path under it): a core or translation update can change what code runs.
+		[ 'POST', '/wp-json/wp-admin/v1/updates' ], [ 'POST', '/wp-json/wp-admin/v1/updates/core' ], [ 'POST', '/wp-json/wp-admin/v1/updates/core/dismissal' ],
+		[ 'POST', '/wp-json/wp-admin/v1/updates/core/auto-updates' ], [ 'POST', '/wp-json/WP-Admin/V1/Updates/Translations' ],
+		[ 'POST', '/sites/2/wp-json/wp-admin/v1/updates/core' ], [ 'POST', '/wp-json/', '?rest_route=/wp-admin/v1/updates/core' ],
+		[ 'POST', '/index.php', '?rest_route=%2Fwp-admin%2Fv1%2Fupdates%2Ftranslations' ], [ 'GET', '/wp-json/wp-admin/v1/updates/core', '?_method=POST' ],
+		[ 'GET', '/wp-json/wp-admin/v1/updates/translations', '', { 'x-http-method-override': 'POST' } ],
+		// Classic update-core.php: a GET or POST with an action, or any POST.
+		[ 'POST', '/wp-admin/update-core.php', '?action=do-core-upgrade' ], [ 'GET', '/wp-admin/update-core.php', '?action=do-core-upgrade' ],
+		[ 'GET', '/wp-admin/network/update-core.php', '?action=core-major-auto-updates-settings&value=enable' ],
+		[ 'GET', '/sites/2/wp-admin/Update-Core.PHP', '?action=do-translation-upgrade' ], [ 'POST', '/wp-admin/update-core.php' ],
+		[ 'POST', '/wp-admin/network/update-core.php' ],
+	] ) {
+		assert.equal( changesOwnCapabilities( method, path, search, headers ), true, `${ method } ${ path }${ search }` );
+	}
+	for ( const [ method, path, search = '' ] of [
+		[ 'GET', '/wp-admin/update-core.php' ], [ 'GET', '/wp-admin/update-core.php', '?force-check=1' ], [ 'GET', '/wp-admin/update-core.php', '?action=' ],
+		[ 'GET', '/wp-admin/network/update-core.php' ],
+		[ 'GET', '/wp-json/wp-admin/v1/router', '?path=update-core.php' ], [ 'GET', '/wp-json/', '?rest_route=/wp-admin/v1/router&path=update-core.php' ],
+		[ 'GET', '/wp-json/wp-admin/v1/updates/core' ], [ 'POST', '/wp-json/wp-admin/v1/updatesx' ], [ 'POST', '/wp-json/wp-admin/v1/update-core' ],
+		[ 'POST', '/wp-admin/my-update-core.php' ],
+	] ) {
+		assert.equal( changesOwnCapabilities( method, path, search ), false, `${ method } ${ path }${ search }` );
+	}
+} );

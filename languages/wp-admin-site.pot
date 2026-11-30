@@ -206,6 +206,10 @@ msgstr ""
 msgid "The media files could not be loaded."
 msgstr ""
 
+#: site/components/core/nav-menus.js:366
+msgid "The menus could not be loaded."
+msgstr ""
+
 #: site/components/core/plugin-install.js:465
 #: site/components/core/plugins.js:507
 msgid "The plugins could not be loaded."
@@ -244,6 +248,10 @@ msgstr ""
 #: site/components/core/users-delete.js:158
 #: site/components/core/users.js:233
 msgid "The users could not be loaded."
+msgstr ""
+
+#: site/components/core/widgets.js:638
+msgid "The widgets could not be loaded."
 msgstr ""
 
 #: site/components/core/options-general.js:144

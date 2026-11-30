@@ -268,3 +268,37 @@ test( 'views and paging: new page data (a view opened) replaces the list and dro
 	await wrapper.show( requestsData( EXPORT, { list: listData( EXPORT, { items: [ row( 8 ) ] } ) } ) );
 	expect( [ rowIds( wrapper ), wrapper.find( '#setting-error-bulk_action' ).exists() ] ).toEqual( [ [ 8 ], false ] );
 } );
+
+test( 'two writes in quick succession: Complete on two rows shows both answers, the later one last', async () => {
+	const resolvers = [];
+	api.respondWith( () => new Promise( ( resolve ) => resolvers.push( resolve ) ) );
+	const pending = ( id ) => row( id, { status: 'request-pending' } );
+	const completed = ( id ) => row( id, { status: 'request-completed' } );
+	const wrapper = await mountRequests( requestsData( EXPORT, { list: listData( EXPORT, { items: [ pending( 7 ), pending( 8 ) ] } ) } ) );
+	const links = wrapper.findAll( 'a.complete-request' );
+	await links[ 0 ].trigger( 'click' );
+	await links[ 1 ].trigger( 'click' );
+	await settle();
+	resolvers[ 0 ]( { notices: [ { type: 'success', code: 'a', markup: 'A done' } ], list: listData( EXPORT, { items: [ completed( 7 ), pending( 8 ) ] } ) } );
+	await settle();
+	const first = wrapper.findAll( '.settings-error p' ).map( ( p ) => p.text() );
+	resolvers[ 1 ]( { notices: [ { type: 'success', code: 'b', markup: 'B done' } ], list: listData( EXPORT, { items: [ completed( 7 ), completed( 8 ) ] } ) } );
+	await settle();
+	expect( [ api.calls.length, first, wrapper.findAll( '.settings-error p' ).map( ( p ) => p.text() ), wrapper.findAll( 'a.complete-request' ).length ] ).toEqual( [ 2, [ 'A done' ], [ 'B done' ], 0 ] );
+} );
+
+test( 'two writes in quick succession: a failing second write says its error', async () => {
+	const settlers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => settlers.push( { resolve, reject } ) ) );
+	const pending = ( id ) => row( id, { status: 'request-pending' } );
+	const wrapper = await mountRequests( requestsData( EXPORT, { list: listData( EXPORT, { items: [ pending( 7 ), pending( 8 ) ] } ) } ) );
+	const links = wrapper.findAll( 'a.complete-request' );
+	await links[ 0 ].trigger( 'click' );
+	await links[ 1 ].trigger( 'click' );
+	await settle();
+	settlers[ 0 ].resolve( { notices: [ { type: 'success', code: 'a', markup: 'A done' } ], list: listData( EXPORT, { items: [ row( 7, { status: 'request-completed' } ), pending( 8 ) ] } ) } );
+	await settle();
+	settlers[ 1 ].reject( apiError( 'Fixture failure.', { status: 500, code: 'fixture_failure' } ) );
+	await settle();
+	expect( wrapper.record.notices.map( ( notice ) => [ notice.type, notice.message ] ) ).toEqual( [ [ 'error', 'Fixture failure.' ] ] );
+} );

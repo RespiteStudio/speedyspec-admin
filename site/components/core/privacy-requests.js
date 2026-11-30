@@ -93,6 +93,8 @@ export default {
 			pathname: '/wp-admin/' + file.value,
 			blocked: () => pageFailed.value,
 			failureText,
+			// Only a new visit drops the answers on their way: each write's answer replaces `shown`.
+			visit: () => props.data,
 		} );
 		const runner = useRequestRunner( api );
 		const readForm = inject( 'formEntries', ( form ) => ( form && globalThis.FormData ? [ ...new globalThis.FormData( form ) ] : [] ) );

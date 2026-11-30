@@ -210,6 +210,10 @@ const FILE_EDITOR_SCREENS = /^\/wp-admin\/(?:network\/)?(?:theme|plugin)-editor\
 const NETWORK_ROUTE = /^\/wp-admin\/v1\/network(?:\/|$)/i;
 const NETWORK_SCREENS = /^\/wp-admin\/(?:network\/(?:sites|site-new|site-info|site-users|site-settings|site-themes|users|user-new|settings)|ms-delete-site)\.php$/i;
 const NETWORK_EDIT_SCREEN = /^\/wp-admin\/network\/edit\.php$/i;
+// The classic screens that write with a GET: Site Users' Remove link (`action`), and Delete Site's
+// mailed link (`h`), which deletes the site and removes its users.
+const SITE_USERS_SCREEN = /^\/wp-admin\/network\/site-users\.php$/i;
+const DELETE_SITE_SCREEN = /^\/wp-admin\/ms-delete-site\.php$/i;
 
 /** Whether a REST route, as WordPress compares it (leading slash, any letter case), matches `pattern`. */
 const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.test( '/' + route.replace( /^\/+/, '' ) );
@@ -236,7 +240,15 @@ const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.
  *   it), by path or `rest_route`; any write to the classic network sites.php, site-new.php,
  *   site-info.php, site-users.php, site-settings.php, site-themes.php, users.php, user-new.php and
  *   settings.php, and to ms-delete-site.php; network/edit.php whatever the method (it runs a
- *   plugin's `network_admin_edit_{$action}`, which may write on a GET).
+ *   plugin's `network_admin_edit_{$action}`, which may write on a GET);
+ * - whatever the method, the classic network site-users.php with a non-empty `action` (its
+ *   Remove link removes a user with a GET), ms-delete-site.php with a non-empty `h` (the mailed
+ *   link deletes the site and removes its users with a GET).
+ *
+ * It does not match the router's read of `ms-delete-site.php?h=`, whose page-data callback
+ * deletes the site natively: forgetting there would refuse the page's own component to the user
+ * the deletion just removed, so the goodbye text could not show. The cached entry's 30-second
+ * lifetime bounds it, and every later request to the deleted site fails anyway.
  *
  * The network screens and routes are here conservatively: a site's users (added, removed or
  * promoted), its status (archived, spammed, deactivated) or its deletion, a network user's
@@ -271,7 +283,7 @@ export function changesOwnCapabilities( method, pathname, search, headers = {} )
 	const rest = pathname.replace( SITE_PREFIX, '' );
 	const given = ( name ) => ( params.get( name ) ?? '' ) !== '';
 	// The classic screens that write with a GET.
-	if ( ( PLUGIN_SCREENS.test( rest ) && ( given( 'action' ) || given( 'action2' ) ) ) || ( ( UPDATE_SCREENS.test( rest ) || THEME_SCREENS.test( rest ) ) && given( 'action' ) ) || NETWORK_EDIT_SCREEN.test( rest ) ) {
+	if ( ( PLUGIN_SCREENS.test( rest ) && ( given( 'action' ) || given( 'action2' ) ) ) || ( ( UPDATE_SCREENS.test( rest ) || THEME_SCREENS.test( rest ) || SITE_USERS_SCREEN.test( rest ) ) && given( 'action' ) ) || NETWORK_EDIT_SCREEN.test( rest ) || ( DELETE_SITE_SCREEN.test( rest ) && given( 'h' ) ) ) {
 		return true;
 	}
 	const override = String( params.get( '_method' ) ?? headers[ 'x-http-method-override' ] ?? '' ).toUpperCase();

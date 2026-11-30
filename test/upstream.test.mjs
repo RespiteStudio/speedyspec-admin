@@ -250,6 +250,30 @@ test( 'network writes change own capabilities: a site\'s users, status or deleti
 	}
 } );
 
+test( 'GET writes of the classic network screens change own capabilities: Site Users\' Remove link and Delete Site\'s link; the router read of the link is left to the TTL', () => {
+	for ( const [ method, path, search = '' ] of [
+		// Classic site-users.php with an action: its Remove link removes a user with a GET.
+		[ 'GET', '/wp-admin/network/site-users.php', '?action=remove&id=2&user=3&_wpnonce=n' ], [ 'GET', '/wp-admin/Network/Site-Users.PHP', '?id=2&action=x' ],
+		[ 'HEAD', '/sites/3/wp-admin/network/site-users.php', '?action=remove&user=3' ],
+		// Delete Site's mailed link, classic (the subsite's screen, as the frame loads it).
+		[ 'GET', '/sites/2/wp-admin/ms-delete-site.php', '?h=abc' ], [ 'GET', '/wp-admin/MS-Delete-Site.php', '?h=abc' ],
+		[ 'HEAD', '/sites/2/wp-admin/ms-delete-site.php', '?x=1&h=abc' ],
+	] ) {
+		assert.equal( changesOwnCapabilities( method, path, search ), true, `${ method } ${ path }${ search }` );
+	}
+	for ( const [ method, path, search = '' ] of [
+		[ 'GET', '/wp-admin/network/site-users.php', '?id=2' ], [ 'GET', '/wp-admin/network/site-users.php', '?id=2&action=' ], [ 'GET', '/wp-admin/network/site-users.php', '?s=action' ],
+		[ 'GET', '/sites/2/wp-admin/ms-delete-site.php' ], [ 'GET', '/sites/2/wp-admin/ms-delete-site.php', '?h=' ], [ 'GET', '/sites/2/wp-admin/site-users.php', '?action=remove' ],
+		// The native page's router read of the link: forgetting would refuse the goodbye page's own
+		// component to the user the deletion removed (see changesOwnCapabilities()).
+		[ 'GET', '/sites/2/wp-json/wp-admin/v1/router', '?path=ms-delete-site.php%3Fh%3Dabc' ],
+		[ 'GET', '/sites/2/wp-json/', '?rest_route=/wp-admin/v1/router&path=ms-delete-site.php%3Fh%3Dabc' ],
+		[ 'GET', '/sites/2/wp-json/wp-admin/v1/router', '?path=network%2Fsite-users.php%3Faction%3Dremove%26id%3D2&context=network' ],
+	] ) {
+		assert.equal( changesOwnCapabilities( method, path, search ), false, `${ method } ${ path }${ search }` );
+	}
+} );
+
 test( 'a scrape loopback goes to WordPress:wp_edit_theme_plugin_file()\'s GET of a screen with both scrape parameters, whatever Sec-Fetch-Dest says', () => {
 	for ( const [ method, path, search, dest ] of [
 		[ 'GET', '/wp-admin/theme-editor.php', '?wp_scrape_key=k&wp_scrape_nonce=n', undefined ],

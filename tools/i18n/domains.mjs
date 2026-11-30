@@ -133,6 +133,8 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/network-users/',
 	'site/components/core/network-users-delete.js',
 	'site/components/core/network-users-delete/',
+	// The network admin's Add User (network/user-new.php).
+	'site/components/core/network-user-new.js',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

@@ -190,12 +190,24 @@ msgstr ""
 msgid "The Compare Revisions page could not be loaded."
 msgstr ""
 
+#: site/components/core/export.js:116
+msgid "The Export page could not be loaded."
+msgstr ""
+
 #: site/components/core/my-sites.js:118
 msgid "The My Sites page could not be loaded."
 msgstr ""
 
 #: site/components/core/press-this.js:175
 msgid "The Press This page could not be loaded."
+msgstr ""
+
+#: site/components/core/privacy-policy-guide.js:87
+msgid "The Privacy Policy Guide could not be loaded."
+msgstr ""
+
+#: site/components/core/tools.js:28
+msgid "The Tools page could not be loaded."
 msgstr ""
 
 #: site/components/core/media-new.js:296
@@ -208,6 +220,10 @@ msgstr ""
 
 #: site/components/core/file-editor.js:321
 msgid "The file editor could not be loaded."
+msgstr ""
+
+#: site/components/core/import.js:296
+msgid "The importers could not be loaded."
 msgstr ""
 
 #: site/components/core/link-edit.js:249
@@ -224,6 +240,10 @@ msgstr ""
 
 #: site/components/core/nav-menus.js:366
 msgid "The menus could not be loaded."
+msgstr ""
+
+#: site/components/core/privacy-requests.js:210
+msgid "The personal data requests could not be loaded."
 msgstr ""
 
 #: site/components/core/plugin-install.js:465

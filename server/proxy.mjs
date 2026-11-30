@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream';
 import realFs from 'node:fs';
-import { classify, resolveUpstream, rewriteLocation, filterRequestHeaders, filterResponseHeaders, isSignOut, changesOwnCapabilities } from './upstream.mjs';
+import { classify, resolveUpstream, rewriteLocation, filterRequestHeaders, filterResponseHeaders, isSignOut, changesOwnCapabilities, toRestRoute } from './upstream.mjs';
 import { resolveStatic, sendFile, staticKey, createPublicFiles, createSharedFiles } from './static.mjs';
 import { createAuthChecker, SESSION_MAX_BYTES } from './auth.mjs';
 import { classifyStatic, mayServe } from './tiers.mjs';
@@ -77,10 +77,12 @@ export function createServer( config ) {
 
 	const credentialKey = ( req ) => crypto.createHash( 'sha256' ).update( `${req.headers.cookie ?? ''}\0${req.headers.authorization ?? ''}` ).digest( 'hex' );
 
+	// Every request reaches WordPress here. REST paths go as `?rest_route=`, which routes in every permalink
+	// mode (see toRestRoute()); everything that decides how a request is treated reads the admin path first.
 	function upstreamRequest( { method, path: reqPath, headers, host } ) {
 		return http.request( {
 			protocol: upstream.protocol, hostname: upstream.hostname, port: upstream.port || 80,
-			method, path: reqPath, headers: { ...headers, host }, setHost: false, agent: false,
+			method, path: toRestRoute( reqPath ), headers: { ...headers, host }, setHost: false, agent: false,
 		} );
 	}
 
@@ -149,7 +151,9 @@ export function createServer( config ) {
 		// The same error is met, and answered, by the first static request.
 	}
 
-	function fetchSites( req ) {
+	// `id` is the site the request is for: WordPress adds it to the user's own sites when the user may
+	// enter it without being a member (a super admin may enter every site, as in classic admin.php).
+	function fetchSites( req, id ) {
 		return new Promise( ( resolve ) => {
 			const headers = { ...secretHeaders, accept: 'application/json' };
 			for ( const h of [ 'cookie', 'x-wp-nonce', 'authorization' ] ) {
@@ -157,7 +161,7 @@ export function createServer( config ) {
 					headers[ h ] = req.headers[ h ];
 				}
 			}
-			const out = upstreamRequest( { method: 'GET', path: '/wp-json/wp-admin/v1/sites', headers, host: hostOverride || upstream.host } );
+			const out = upstreamRequest( { method: 'GET', path: '/wp-json/wp-admin/v1/sites?include=' + id, headers, host: hostOverride || upstream.host } );
 			const timer = setTimeout( () => out.destroy(), timeoutMs );
 			const done = ( value ) => {
 				clearTimeout( timer );
@@ -252,10 +256,11 @@ export function createServer( config ) {
 		if ( ! stale && isUnknown( negKey ) ) {
 			return;
 		}
-		if ( ! inflight.has( who ) ) {
-			inflight.set( who, fetchSites( req ).finally( () => inflight.delete( who ) ) );
+		// One lookup at a time per credential and site: the answer depends on the site asked for.
+		if ( ! inflight.has( negKey ) ) {
+			inflight.set( negKey, fetchSites( req, id ).finally( () => inflight.delete( negKey ) ) );
 		}
-		const list = await inflight.get( who );
+		const list = await inflight.get( negKey );
 		for ( const raw of list ?? [] ) {
 			const site = validSite( raw );
 			if ( site ) {

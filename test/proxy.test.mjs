@@ -658,6 +658,46 @@ test( 'the site map forgets: an expired entry whose refresh answers without it i
 	assert.deepEqual( JSON.parse( next.body ), { code: 'admin_unknown_site' } );
 } );
 
+test( 'the site map forgets a site only for a credential that had learnt it: a non-member gets 404 and the entry stays', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
+	t.after( () => {
+		sitesBodyFor = null;
+		return close( server );
+	} );
+	const port = await listen( server );
+	// Site 3 is the member's; WordPress lists nothing for the other user.
+	sitesBodyFor = ( cookie ) => ( cookie === 'u=member' ? JSON.stringify( [ { id: 3, home: home3() } ] ) : '[]' );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: { cookie: 'u=member', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	await sleep( 150 );
+	const outsider = await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: { cookie: 'u=other', 'x-wp-nonce': 'n' } } );
+	assert.equal( outsider.status, 404 );
+	assert.deepEqual( JSON.parse( outsider.body ), { code: 'admin_unknown_site' } );
+	// The member's frame request, which cannot refresh, is still served from the stale entry.
+	sitesBodyFor = () => '{"code":"rest_cookie_invalid_nonce"}';
+	const frame = await request( port, { url: '/sites/3/wp-admin/options.php', headers: { cookie: 'u=member', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( frame.status, 200 );
+	assert.equal( last.url, '/site3/wp-admin/options.php' );
+} );
+
+test( 'the site map forgets a site when a credential that had learnt it gets a list without it', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
+	t.after( () => {
+		sitesBodyFor = null;
+		return close( server );
+	} );
+	const port = await listen( server );
+	sitesBodyFor = ( cookie ) => ( cookie === 'u=member' || cookie === 'u=second' ? JSON.stringify( [ { id: 3, home: home3() } ] ) : '[]' );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: { cookie: 'u=member', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	await sleep( 150 );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: { cookie: 'u=second', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	await sleep( 150 );
+	// The site is deleted: the second learner's refresh lacks it, and it is gone for the first too.
+	sitesBodyFor = ( cookie ) => ( cookie === 'u=second' ? '[]' : '{"code":"rest_cookie_invalid_nonce"}' );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: { cookie: 'u=second', 'x-wp-nonce': 'n' } } ) ).status, 404 );
+	const frame = await request( port, { url: '/sites/3/wp-admin/options.php', headers: { cookie: 'u=member', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( frame.status, 404 );
+} );
+
 test( 'the site map keeps an expired entry for a request that cannot refresh it', async ( t ) => {
 	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
 	t.after( () => close( server ) );
@@ -703,6 +743,20 @@ test( 'the site map is bounded: 1001 sites learnt keep 1000, and the first learn
 	assert.equal( ( await frame( 1 ) ).status, 404, 'The first learnt is gone.' );
 	assert.equal( ( await frame( 2 ) ).status, 200, 'The second learnt is kept.' );
 	assert.equal( ( await frame( 1000 ) ).status, 200 );
+} );
+
+test( 'the site map is bounded: the site asked for is never the one trimmed', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesNegativeTtlMs: 0 } );
+	t.after( () => close( server ) );
+	const port = await listen( server );
+	// Site 1 is asked for and comes first in a list of 1001.
+	sitesBody = manySites( 1, 1001 );
+	assert.equal( ( await request( port, { url: '/sites/1/wp-admin/admin-ajax.php', headers: { cookie: 'c=1', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	assert.equal( last.url, '/site1/wp-admin/admin-ajax.php' );
+	sitesBody = '{"code":"rest_cookie_invalid_nonce"}';
+	const frame = ( id ) => request( port, { url: `/sites/${id}/wp-admin/options.php`, headers: { cookie: 'c=1', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( ( await frame( 1 ) ).status, 200, 'The site asked for is kept.' );
+	assert.equal( ( await frame( 2 ) ).status, 404, 'The first of the others goes instead.' );
 } );
 
 test( 'the site map is bounded: a refreshed entry moves to the back', async ( t ) => {

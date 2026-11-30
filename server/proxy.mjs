@@ -13,6 +13,7 @@ const SITE_PATH = /^\/sites\/(\d+)(?=\/|$)/;
 const SITES_MAX_BYTES = 1024 * 1024;
 const NEGATIVE_MAX_ENTRIES = 1000;
 const SITES_MAX_ENTRIES = 1000;
+const SITE_LEARNERS_MAX = 8;
 const ADMIN_NAVIGATION = /^(?:\/sites\/\d+)?\/wp-admin(?:\/|$)/;
 
 function json( res, status, body, extraHeaders = {} ) {
@@ -247,46 +248,70 @@ export function createServer( config ) {
 	}
 
 	// Learning or refreshing a site puts it at the back; past SITES_MAX_ENTRIES the first in line goes.
-	function learnSite( site ) {
+	// Each entry remembers the last SITE_LEARNERS_MAX credentials (hashed) whose list had it.
+	function learnSite( site, who ) {
+		const learners = ( sites.get( site.id )?.learners ?? [] ).filter( ( key ) => key !== who );
+		learners.push( who );
+		if ( learners.length > SITE_LEARNERS_MAX ) {
+			learners.shift();
+		}
 		sites.delete( site.id );
-		sites.set( site.id, { home: site.home, expires: Date.now() + sitesTtlMs } );
+		sites.set( site.id, { home: site.home, expires: Date.now() + sitesTtlMs, learners } );
 		while ( sites.size > SITES_MAX_ENTRIES ) {
 			sites.delete( sites.keys().next().value );
 		}
 	}
 
+	// Makes sure the site is known if it can be. Answers false when WordPress has just told this caller
+	// that the site is not theirs: the request is then answered 404, whatever the shared map holds.
 	async function lookupSite( req, id ) {
 		if ( fresh( id ) ) {
-			return;
+			return true;
 		}
 		const stale = sites.has( id );
 		if ( stale ? ! canListSites( req ) : ! req.headers.cookie && ! req.headers.authorization ) {
 			// A stale entry is served as it is; an anonymous caller cannot learn the sites at all.
-			return;
+			return true;
 		}
 		const who = credentialKey( req );
 		const negKey = `${who}:${id}`;
-		if ( ! stale && isUnknown( negKey ) ) {
-			return;
+		if ( isUnknown( negKey ) ) {
+			return false;
 		}
 		// One lookup at a time per credential and site: the answer depends on the site asked for.
 		if ( ! inflight.has( negKey ) ) {
 			inflight.set( negKey, fetchSites( req, id ).finally( () => inflight.delete( negKey ) ) );
 		}
 		const list = await inflight.get( negKey );
-		for ( const raw of list ?? [] ) {
-			const site = validSite( raw );
-			if ( site ) {
-				learnSite( site );
+		if ( ! list ) {
+			// A failed fetch says nothing: what was known is kept.
+			return true;
+		}
+		const listed = list.map( validSite ).filter( Boolean );
+		// The site asked for is learnt last, so that trimming the map never drops it.
+		for ( const site of listed.filter( ( entry ) => entry.id !== id ) ) {
+			learnSite( site, who );
+		}
+		const asked = listed.find( ( entry ) => entry.id === id );
+		if ( asked ) {
+			learnSite( asked, who );
+			return true;
+		}
+		// The caller's list lacks the site. The shared entry is forgotten only when this credential had
+		// learnt it (a deleted site, or one the user left), and no other lookup refreshed it meanwhile;
+		// a caller that never had it must not take it from the users who do.
+		const entry = sites.get( id );
+		if ( entry && entry.learners.includes( who ) ) {
+			if ( fresh( id ) ) {
+				entry.learners = entry.learners.filter( ( key ) => key !== who );
+			} else {
+				sites.delete( id );
 			}
 		}
-		// Another lookup may have refreshed it meanwhile: only an entry still past its TTL is forgotten.
-		if ( list && stale && ! fresh( id ) && ! list.some( ( raw ) => validSite( raw )?.id === id ) ) {
-			sites.delete( id );
-		}
-		if ( list && ! sites.has( id ) && negativeTtlMs > 0 ) {
+		if ( negativeTtlMs > 0 ) {
 			rememberUnknown( negKey );
 		}
+		return false;
 	}
 
 	// Last resort: an unexpected error answers 500, or drops the connection when headers are out.
@@ -311,10 +336,8 @@ export function createServer( config ) {
 		}
 		const match = SITE_PATH.exec( pathname );
 		const siteId = match ? Number( match[ 1 ] ) : null;
-		if ( match ) {
-			await lookupSite( req, siteId );
-		}
-		const target = resolveUpstream( pathname, sites, config.upstream, hostOverride );
+		const allowed = match ? await lookupSite( req, siteId ) : true;
+		const target = allowed ? resolveUpstream( pathname, sites, config.upstream, hostOverride ) : null;
 		if ( ! target ) {
 			return json( res, 404, { code: 'admin_unknown_site' } );
 		}

@@ -2,7 +2,7 @@
  * Where each text domain may be used.
  *
  * `default` is WordPress core's own domain. The screens converted from core (General, Media,
- * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Available Tools, Import, Export, and Export and Erase Personal Data so far) use core's source strings byte for byte under that domain, so
+ * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Available Tools, Import, Export, Export and Erase Personal Data, and the Privacy Policy Guide so far) use core's source strings byte for byte under that domain, so
  * that the language packs WordPress already has apply to them. Everything else the admin
  * site owns is `wp-admin-site`. A converted core page is added to this list (one place)
  * when it is converted. So are the shared parts converted from core's screen chrome (Screen
@@ -108,6 +108,9 @@ export const CORE_PAGE_PATHS = [
 	// Export and Erase Personal Data (export-personal-data.php, erase-personal-data.php, the request list tables, privacy-tools.js).
 	'site/components/core/privacy-requests.js',
 	'site/components/core/privacy-requests/',
+	// The Privacy Policy Guide (privacy-policy-guide.php, privacy-tools.js's accordion and copy).
+	'site/components/core/privacy-policy-guide.js',
+	'site/components/core/privacy-policy-guide/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

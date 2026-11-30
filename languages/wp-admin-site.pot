@@ -190,6 +190,10 @@ msgstr ""
 msgid "The Export page could not be loaded."
 msgstr ""
 
+#: site/components/core/privacy-policy-guide.js:87
+msgid "The Privacy Policy Guide could not be loaded."
+msgstr ""
+
 #: site/components/core/tools.js:28
 msgid "The Tools page could not be loaded."
 msgstr ""

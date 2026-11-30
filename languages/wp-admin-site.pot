@@ -186,12 +186,28 @@ msgstr ""
 msgid "The Authorize Application request could not be loaded."
 msgstr ""
 
+#: site/components/core/export.js:109
+msgid "The Export page could not be loaded."
+msgstr ""
+
+#: site/components/core/privacy-policy-guide.js:87
+msgid "The Privacy Policy Guide could not be loaded."
+msgstr ""
+
+#: site/components/core/tools.js:28
+msgid "The Tools page could not be loaded."
+msgstr ""
+
 #: site/components/core/edit-comments.js:546
 msgid "The comments could not be loaded."
 msgstr ""
 
 #: site/components/core/file-editor.js:321
 msgid "The file editor could not be loaded."
+msgstr ""
+
+#: site/components/core/import.js:291
+msgid "The importers could not be loaded."
 msgstr ""
 
 #: site/components/core/link-edit.js:249
@@ -204,6 +220,10 @@ msgstr ""
 
 #: site/components/core/upload.js:360
 msgid "The media files could not be loaded."
+msgstr ""
+
+#: site/components/core/privacy-requests.js:198
+msgid "The personal data requests could not be loaded."
 msgstr ""
 
 #: site/components/core/plugin-install.js:465

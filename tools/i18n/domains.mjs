@@ -2,7 +2,7 @@
  * Where each text domain may be used.
  *
  * `default` is WordPress core's own domain. The screens converted from core (General, Media,
- * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, and the Theme and Plugin File Editors so far) use core's source strings byte for byte under that domain, so
+ * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Available Tools, Import, Export, Export and Erase Personal Data, and the Privacy Policy Guide so far) use core's source strings byte for byte under that domain, so
  * that the language packs WordPress already has apply to them. Everything else the admin
  * site owns is `wp-admin-site`. A converted core page is added to this list (one place)
  * when it is converted. So are the shared parts converted from core's screen chrome (Screen
@@ -97,6 +97,20 @@ export const CORE_PAGE_PATHS = [
 	// The Theme and Plugin File Editors (theme-editor.php, plugin-editor.php, wp_print_file_editor_templates(), theme-plugin-editor.js).
 	'site/components/core/file-editor.js',
 	'site/components/core/file-editor/',
+	// Available Tools (tools.php).
+	'site/components/core/tools.js',
+	// Import (import.php, updates.js's importer install).
+	'site/components/core/import.js',
+	'site/components/core/import/',
+	// Export (export.php, export_add_js()).
+	'site/components/core/export.js',
+	'site/components/core/export/',
+	// Export and Erase Personal Data (export-personal-data.php, erase-personal-data.php, the request list tables, privacy-tools.js).
+	'site/components/core/privacy-requests.js',
+	'site/components/core/privacy-requests/',
+	// The Privacy Policy Guide (privacy-policy-guide.php, privacy-tools.js's accordion and copy).
+	'site/components/core/privacy-policy-guide.js',
+	'site/components/core/privacy-policy-guide/',
 	// All Sites and its confirmations (network/sites.php, WP_MS_Sites_List_Table).
 	'site/components/core/sites.js',
 	'site/components/core/sites/',

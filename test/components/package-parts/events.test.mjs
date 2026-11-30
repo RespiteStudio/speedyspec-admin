@@ -24,13 +24,26 @@ afterEach( () => {
 } );
 
 test( 'the twelve updates.js events, in classic names (the card activation\'s two since core/plugin-install)', () => {
-	expect( EVENTS.filter( ( name ) => ! name.startsWith( 'wp-theme-' ) ).sort() ).toEqual( [
+	expect( EVENTS.filter( ( name ) => ! name.startsWith( 'wp-theme-' ) && ! name.startsWith( 'wp-importer-' ) ).sort() ).toEqual( [
 		'credential-modal-cancel',
 		'wp-plugin-activate-error', 'wp-plugin-activate-success',
 		'wp-plugin-delete-error', 'wp-plugin-delete-success', 'wp-plugin-deleting',
 		'wp-plugin-install-error', 'wp-plugin-install-success', 'wp-plugin-installing',
 		'wp-plugin-update-error', 'wp-plugin-update-success', 'wp-plugin-updating',
 	] );
+} );
+
+test( 'the importer install\'s two events of Import (updates.js installImporterSuccess() and installImporterError())', () => {
+	expect( EVENTS.filter( ( name ) => name.startsWith( 'wp-importer-' ) ) ).toEqual( [ 'wp-importer-install-success', 'wp-importer-install-error' ] );
+} );
+
+test( 'the importer events are triggered with the classic response shape', () => {
+	const triggers = stubJQuery();
+	const success = { install: 'plugin', slug: 'detached-importer', pluginName: 'Detached Importer', plugin: 'detached-importer/detached-importer.php', activateUrl: '' };
+	const error = { install: 'plugin', slug: 'detached-importer', pluginName: 'Detached', errorCode: 'fixture_failure', errorMessage: 'Fixture failure.' };
+	announce( 'wp-importer-install-success', success );
+	announce( 'wp-importer-install-error', error );
+	expect( triggers ).toEqual( [ { target: document, name: 'wp-importer-install-success', detail: success }, { target: document, name: 'wp-importer-install-error', detail: error } ] );
 } );
 
 test( 'with jQuery, announce triggers the event once on the document with the detail', () => {

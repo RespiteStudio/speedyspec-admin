@@ -41,6 +41,24 @@ const SECRET = 'test-proxy-secret';
 const ENV = { WP_ADMIN_PROXY_SECRET: SECRET, ADMIN_PUBLIC_URL: 'http://admin.test:8890' };
 const TEST_SHARED = [ '/components/core/menu.js', '/kit/index.js' ];
 
+// The upstream path as WordPress routes it: `/{prefix}/index.php?rest_route=/r&q` is the REST route `/{prefix}/wp-json/r?q`.
+// The proxy sends REST requests as `rest_route` (toRestRoute()); the fake WordPress below routes them the same way.
+function asWordPressSees( url ) {
+	const q = url.indexOf( '?' );
+	if ( q === -1 ) {
+		return url;
+	}
+	const params = new URLSearchParams( url.slice( q + 1 ) );
+	if ( ! params.has( 'rest_route' ) ) {
+		return url;
+	}
+	const route = params.get( 'rest_route' );
+	params.delete( 'rest_route' );
+	const rest = params.toString();
+	// rest_route wins over the path, so `/wp-json/?rest_route=/r` is the route `/r` too.
+	return url.slice( 0, q ).replace( /\/$/, '' ).replace( /\/(?:wp-json|index\.php)$/i, '' ) + '/wp-json' + route + ( rest === '' ? '' : '?' + rest );
+}
+
 function listen( server ) {
 	return new Promise( ( resolve ) => server.listen( 0, '127.0.0.1', () => resolve( server.address().port ) ) );
 }
@@ -89,6 +107,8 @@ before( async () => {
 	fs.writeFileSync( path.join( tmp, 'outside.txt' ), 'OUTSIDE' );
 
 	upstream = http.createServer( ( req, res ) => {
+		const rawUrl = req.url;
+		req.url = asWordPressSees( req.url );
 		const chunks = [];
 		req.on( 'data', ( c ) => chunks.push( c ) );
 		req.on( 'end', () => {
@@ -101,15 +121,15 @@ before( async () => {
 					return res.end( res.statusCode === 200 ? sessionBody( req.headers.cookie ) : '{"code":"rest_not_logged_in"}' );
 				}
 				// Signing out invalidates the cookie, as WordPress destroys the session token.
-				last = { method: req.method, url: req.url, headers: req.headers, body: Buffer.concat( chunks ) };
+				last = { method: req.method, url: req.url, rawUrl, headers: req.headers, body: Buffer.concat( chunks ) };
 				validCookies.delete( req.headers.cookie );
 				return res.end( '{"loggedOut":true}' );
 			}
-			last = { method: req.method, url: req.url, headers: req.headers, body: Buffer.concat( chunks ) };
+			last = { method: req.method, url: req.url, rawUrl, headers: req.headers, body: Buffer.concat( chunks ) };
 			if ( req.url.startsWith( '/wp-json/wp-admin/v1/sites' ) ) {
 				sitesCalls++;
 				res.setHeader( 'Content-Type', 'application/json' );
-				const body = sitesBodyFor ? sitesBodyFor( req.headers.cookie ) : sitesBody;
+				const body = sitesBodyFor ? sitesBodyFor( req.headers.cookie, req.url ) : sitesBody;
 				return setTimeout( () => res.end( body ), sitesDelay );
 			}
 			hits++;
@@ -212,6 +232,8 @@ test( 'end-to-end headers pass through and Host is the upstream host', async () 
 		'x-wp-nonce': 'abc', authorization: 'Bearer t', referer: 'http://admin.test:8890/a', connection: 'close',
 	} } );
 	assert.equal( last.url, '/wp-json/x?y=1' );
+	// Sent as rest_route, which routes in every permalink mode, Plain included.
+	assert.equal( last.rawUrl, '/index.php?rest_route=%2Fx&y=1' );
 	assert.equal( last.headers.host, `127.0.0.1:${proxy.upPort}` );
 	for ( const [ k, v ] of Object.entries( { cookie: 'k=v', origin: 'http://admin.test:8890', 'sec-fetch-site': 'same-origin', 'x-wp-nonce': 'abc', authorization: 'Bearer t', referer: 'http://admin.test:8890/a' } ) ) {
 		assert.equal( last.headers[ k ], v, k );
@@ -421,6 +443,7 @@ test( 'site-prefixed REST and login paths are proxied', async () => {
 	const res = await request( proxy.port, { url: '/sites/3/wp-json/', headers: { cookie: 'c=1' } } );
 	assert.equal( res.status, 200 );
 	assert.equal( last.url, '/site3/wp-json/' );
+	assert.equal( last.rawUrl, '/site3/index.php?rest_route=%2F' );
 } );
 
 test( 'a subsite Location keeps the /sites/{id} prefix', async () => {
@@ -637,6 +660,26 @@ test( 'site entries are validated before they are cached: a bad id or home is ne
 		const res = await get( id );
 		assert.equal( res.status, 404, String( id ) );
 		assert.deepEqual( JSON.parse( res.body ), { code: 'admin_unknown_site' } );
+	}
+} );
+
+test( 'an unknown site is asked for by id, so a super admin reaches a site they are no member of', async () => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir } );
+	const port = await listen( server );
+	const asked = [];
+	// WordPress lists only the user's own sites, and adds site 7 when it is asked for and the user may
+	// enter it (classic admin.php lets a super admin into every site).
+	sitesBodyFor = ( cookie, url ) => {
+		asked.push( url );
+		return new URL( url, 'http://x' ).searchParams.get( 'include' ) === '7' ? JSON.stringify( [ { id: 7, home: home3() } ] ) : '[]';
+	};
+	try {
+		const res = await request( port, { url: '/sites/7/wp-admin/admin-ajax.php', headers: { cookie: 'u=super', 'x-wp-nonce': 'n' } } );
+		assert.equal( res.status, 200 );
+		assert.deepEqual( asked.map( ( url ) => new URL( url, 'http://x' ).searchParams.get( 'include' ) ), [ '7' ] );
+	} finally {
+		sitesBodyFor = null;
+		await close( server );
 	}
 } );
 

@@ -427,7 +427,7 @@ describe( 'changes', () => {
 		expect( [ afterSave, shownItems( wrapper ).map( ( [ id ] ) => id ).includes( 72 ), record.dirty.at( -1 ) ] ).toEqual( [ false, true, true ] );
 	} );
 
-	test( 'an add answered after another menu was opened does not mark that menu changed', async () => {
+	test( 'an add answered after another menu was opened neither adds its items to that menu nor marks it changed', async () => {
 		const { ref, nextTick } = await import( 'vue' );
 		let answerAdd = () => {};
 		api.respondWith( ( method, route ) => {
@@ -451,6 +451,6 @@ describe( 'changes', () => {
 		const afterSwitch = record.dirty.at( -1 );
 		answerAdd();
 		await settle();
-		expect( [ afterSwitch, record.dirty.at( -1 ) ] ).toEqual( [ false, false ] );
+		expect( [ afterSwitch, record.dirty.at( -1 ), shownItems( wrapper ).map( ( [ id ] ) => id ).includes( 72 ), wrapper.find( '#menu-name' ).element.value ] ).toEqual( [ false, false, false, 'Footer links' ] );
 	} );
 } );

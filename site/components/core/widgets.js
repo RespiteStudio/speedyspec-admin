@@ -106,6 +106,16 @@ export default {
 		// Every write, one at a time; the adds not yet answered.
 		let writeQueue = Promise.resolve();
 		const pendingAdds = new Set();
+		// A layout without the adds still waiting, but `keep`: what WordPress will have stored.
+		function withoutPending( value, keep = null ) {
+			let next = value;
+			for ( const id of pendingAdds ) {
+				if ( id !== keep ) {
+					next = remove( next, id );
+				}
+			}
+			return next;
+		}
 		function enqueue( task ) {
 			writeQueue = writeQueue.then( task ).catch( ( error ) => {
 				// The queue goes on after a failure of a write's own handling.
@@ -304,10 +314,11 @@ export default {
 			entry.busy = true;
 			pendingAdds.add( id );
 			return enqueue( async () => {
-				// Its sidebar and place as the layout is when the add is sent: a layout write queued
-				// before it has been stored, or put back.
+				// Its sidebar and place as the layout is when the add is sent (a layout write queued
+				// before it has been stored, or put back), counted without the other adds still
+				// waiting, as WordPress has not stored them: each places itself in turn.
 				const placedIn = sidebarOf( layout.value, id ) ?? sidebarId;
-				const at = Math.max( list( layout.value[ placedIn ] ).indexOf( id ), 0 );
+				const at = Math.max( list( withoutPending( layout.value, id )[ placedIn ] ).indexOf( id ), 0 );
 				try {
 					const answer = await api.post( ROUTE, { idBase: template.idBase, number: multi ? number : 0, sidebar: placedIn, position: at, fields } );
 					confirmed = add( confirmed, placedIn, at, id );
@@ -350,6 +361,11 @@ export default {
 			const fields = serializeForm( form );
 			entry.busy = true;
 			return enqueue( async () => {
+				// Gone while it waited (deleted, or cleared from Inactive Widgets): nothing to save.
+				if ( widgets[ entry.id ] !== entry ) {
+					entry.busy = false;
+					return;
+				}
 				try {
 					const answer = await api.post( ROUTE + '/' + encodeURIComponent( entry.id ), { fields } );
 					const fresh = isObject( answer?.widget ) ? answer.widget : null;
@@ -440,10 +456,7 @@ export default {
 			return enqueue( async () => {
 				// Not the adds still waiting: WordPress has not stored them, and each places
 				// itself when it is sent.
-				let sent = layout.value;
-				for ( const id of pendingAdds ) {
-					sent = remove( sent, id );
-				}
+				const sent = withoutPending( layout.value );
 				const body = layoutBody( sent );
 				busySidebar.value = sidebarId;
 				try {

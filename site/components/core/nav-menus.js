@@ -236,12 +236,16 @@ export default {
 			const before = resets;
 			const menuId = Number( menu.value.id ) || 0;
 			try {
-				const answer = await api.post( ROUTE + '/items', { menu: Number( menu.value.id ) || 0, items: list( items ) } );
+				const answer = await api.post( ROUTE + '/items', { menu: menuId, items: list( items ) } );
+				// Another menu opened (or the add-new screen) while the add was on its way: the
+				// items are the other menu's draft orphans, not this one's.
+				if ( ! menu.value || addNew.value || ( Number( menu.value.id ) || 0 ) !== menuId ) {
+					return false;
+				}
 				await editor.addItems( list( answer?.items ), { top } );
 				// A Save answered while the add was on its way showed the menu afresh, unchanged:
-				// the new pending items are a change it did not store. Another menu opened since
-				// is not changed by them.
-				if ( resets !== before && list( answer?.items ).length > 0 && ( Number( menu.value?.id ) || 0 ) === menuId ) {
+				// the new pending items are a change it did not store.
+				if ( resets !== before && list( answer?.items ).length > 0 ) {
 					editor.touch();
 				}
 				return true;

@@ -555,6 +555,62 @@ test( 'drag: a widget\'s Save and an add of the same ID base go one at a time; t
 	] );
 } );
 
+test( 'drag: two adds dropped at the top while the queue is busy are stored in the order the page shows', async () => {
+	// The first new widget has a box at the top, so that the second drop lands above it.
+	boxes( { ...BOXES, 'widget:text-4': [ 300, 20, 600, 40 ] } );
+	// The server's own lists: a layout replaces those it names, an add inserts at its position.
+	const stored = { wp_inactive_widgets: [ 'text-3' ], 'sidebar-1': [ 'search-2', 'text-2' ] };
+	const waiting = [];
+	api.respondWith( ( method, route, payload ) => new Promise( ( resolve ) => waiting.push( () => {
+		if ( route === 'wp-admin/v1/widgets/layout' ) {
+			Object.assign( stored, JSON.parse( JSON.stringify( payload.sidebars ) ) );
+			resolve( { sidebars: {} } );
+			return;
+		}
+		const id = payload.idBase + '-' + payload.number;
+		stored[ payload.sidebar ].splice( payload.position, 0, id );
+		resolve( { widget: sidebarWidget( payload.idBase, payload.number ), sidebars: {} } );
+	} ) ) );
+	const release = async () => {
+		waiting.shift()?.();
+		await settle();
+	};
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 350, 10 ], [ 400, 10 ] ] );
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 350, 10 ], [ 400, 10 ] ] );
+	await release();
+	await release();
+	await release();
+	expect( [ shownIn( wrapper, 'sidebar-1' ), stored[ 'sidebar-1' ], api.calls.length ] ).toEqual( [
+		[ 'text-5', 'text-4', 'text-2', 'search-2' ],
+		[ 'text-5', 'text-4', 'text-2', 'search-2' ],
+		3,
+	] );
+} );
+
+test( 'drag: a Save of an inactive widget queued behind Clear Inactive Widgets is not sent once the widget is cleared', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-3' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	await wrapper.find( '#inactive-widgets-control-remove' ).trigger( 'click' );
+	const save = widget.find( '.widget-control-save' );
+	save.element.disabled = false;
+	await save.trigger( 'click' );
+	await settle();
+	answers[ 0 ].resolve( {} );
+	await settle();
+	await settle();
+	expect( [ api.calls.map( ( call ) => call.method + ' ' + call.route ), wrapper.record.notices, shownIn( wrapper, 'wp_inactive_widgets' ) ] ).toEqual( [
+		[ 'POST wp-admin/v1/widgets/clear-inactive' ],
+		[],
+		[],
+	] );
+} );
+
 test( 'drag: the document selects no text and pans nothing while a drag is under way', async () => {
 	boxes( BOXES );
 	const wrapper = await mountWidgets();

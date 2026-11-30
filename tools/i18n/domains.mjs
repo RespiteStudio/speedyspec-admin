@@ -2,7 +2,7 @@
  * Where each text domain may be used.
  *
  * `default` is WordPress core's own domain. The screens converted from core (General, Media,
- * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Available Tools, Import, Export, Export and Erase Personal Data, and the Privacy Policy Guide so far) use core's source strings byte for byte under that domain, so
+ * Writing, Reading, Discussion, Privacy and Permalink Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Available Tools, Import, Export, Export and Erase Personal Data, and the Privacy Policy Guide so far) use core's source strings byte for byte under that domain, so
  * that the language packs WordPress already has apply to them. Everything else the admin
  * site owns is `wp-admin-site`. A converted core page is added to this list (one place)
  * when it is converted. So are the shared parts converted from core's screen chrome (Screen
@@ -23,6 +23,8 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/options-discussion/',
 	'site/components/core/options-privacy.js',
 	'site/components/core/options-privacy/',
+	'site/components/core/options-permalink.js',
+	'site/components/core/options-permalink/',
 	'site/components/core/options-all.js',
 	'site/components/core/options-all/',
 	'site/components/core/screen-options.js',
@@ -76,6 +78,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/user-edit.js',
 	'site/components/core/user-edit/',
 	'site/components/core/authorize-application.js',
+	// The About pages (about.php, credits.php, freedoms.php, privacy.php, contribute.php).
+	'site/components/core/about.js',
+	'site/components/core/about/',
 	// The Connection Information dialog (request_filesystem_credentials()) and the plugin information
 	// dialog (install_plugin_information()), shared by the Plugins pages.
 	'site/components/core/filesystem-credentials.js',
@@ -111,6 +116,12 @@ export const CORE_PAGE_PATHS = [
 	// The Privacy Policy Guide (privacy-policy-guide.php, privacy-tools.js's accordion and copy).
 	'site/components/core/privacy-policy-guide.js',
 	'site/components/core/privacy-policy-guide/',
+	// Menus (nav-menus.php, Walker_Nav_Menu_Edit, nav-menu.js).
+	'site/components/core/nav-menus.js',
+	'site/components/core/nav-menus/',
+	// Widgets (widgets-form.php, wp_widget_control(), widgets.js).
+	'site/components/core/widgets.js',
+	'site/components/core/widgets/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

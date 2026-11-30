@@ -20,6 +20,12 @@ const ALLOW = [
 	{ file: 'site/components/core/options-general/help.js', kind: 'property', text: 'http://', reason: 'A protocol prefix shown as code; the classic screen passes it untranslated to sprintf() too (wp-admin/options-general.php).' },
 	{ file: 'site/components/core/options-general/help.js', kind: 'property', text: 'https://', reason: 'A protocol prefix shown as code; the classic screen passes it untranslated to sprintf() too (wp-admin/options-general.php).' },
 	{ file: 'site/components/core/options-media.js', kind: 'property', text: 'wp-content/uploads', reason: 'A folder name shown as code; the classic screen passes it untranslated to printf() too (wp-admin/options-media.php).' },
+	{ file: 'site/components/core/options-permalink.js', kind: 'property', text: '%postname%', reason: 'A structure tag shown as code; the classic screen passes it untranslated to printf() too (wp-admin/options-permalink.php).' },
+	{ file: 'site/components/core/options-permalink/help.js', kind: 'property', text: '%category%', reason: 'A structure tag shown as code; the classic help passes it untranslated to sprintf() too (wp-admin/options-permalink.php).' },
+	{ file: 'site/components/core/options-permalink/help.js', kind: 'property', text: '%tag%', reason: 'A structure tag shown as code; the classic help passes it untranslated to sprintf() too (wp-admin/options-permalink.php).' },
+	{ file: 'site/components/core/options-permalink/rules.js', kind: 'property', text: '.htaccess', reason: 'A file name shown as code; the classic screen passes it untranslated to printf() too (wp-admin/options-permalink.php).' },
+	{ file: 'site/components/core/options-permalink/rules.js', kind: 'property', text: 'Ctrl + A', reason: 'A key combination shown as kbd; the classic screen passes it untranslated to printf() too (wp-admin/options-permalink.php).' },
+	{ file: 'site/components/core/options-permalink/rules.js', kind: 'property', text: '⌘ + A', reason: 'A key combination shown as kbd; the classic screen passes it untranslated to printf() too (wp-admin/options-permalink.php).' },
 ];
 
 function unallowed( file, findings, used ) {

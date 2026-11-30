@@ -250,7 +250,7 @@ msgstr ""
 msgid "The users could not be loaded."
 msgstr ""
 
-#: site/components/core/widgets.js:560
+#: site/components/core/widgets.js:565
 msgid "The widgets could not be loaded."
 msgstr ""
 

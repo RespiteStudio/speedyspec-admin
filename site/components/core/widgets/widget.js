@@ -182,14 +182,21 @@ export default {
 				started = true;
 				// Their own first-click start (bound on document ready) would run before the page's
 				// footer has: the page starts them itself, below. This click reaches it after this handler.
-				const jQuery = globalThis.jQuery;
-				if ( typeof jQuery === 'function' && root.value ) {
-					jQuery( root.value )?.off?.( 'click.toggle-widget-expanded' );
-				}
-				// Once the screen's scripts are in: a widget may be opened before they load.
+				const offFirstClick = () => {
+					const jQuery = globalThis.jQuery;
+					if ( typeof jQuery === 'function' && root.value ) {
+						jQuery( root.value )?.off?.( 'click.toggle-widget-expanded' );
+					}
+				};
+				offFirstClick();
+				// Once the screen's scripts are in: a widget may be opened before they load, and their
+				// document-ready code binds its first-click start then, so it is taken off again.
 				Promise.resolve( screenAssets?.ready?.() ).catch( () => {} )
 					.then( () => footer?.ready?.() ).catch( () => {} )
-					.then( () => startCoreWidgetControls( root.value ) );
+					.then( () => {
+						offFirstClick();
+						startCoreWidgetControls( root.value );
+					} );
 			}
 			if ( entry.open ) {
 				entry.open = false;
@@ -246,7 +253,8 @@ export default {
 			record.html = html;
 			record.content.innerHTML = html;
 			await Promise.resolve( screenAssets?.ready?.() ).catch( () => {} );
-			if ( mine === record.ticket ) {
+			// Nothing runs for a widget deleted, or a page left, meanwhile (a move puts it back at once).
+			if ( mine === record.ticket && record.content.isConnected ) {
 				await activate( record.content );
 			}
 		}
@@ -265,6 +273,7 @@ export default {
 					holder.insertBefore( node, end );
 				}
 				record.nodes = [];
+				keepCustomHtmlSave( record );
 				if ( record.html !== contentHtml.value ) {
 					fill( record, contentHtml.value );
 				}
@@ -276,6 +285,45 @@ export default {
 			record = { content, html: null, nodes: [], ticket: 0 };
 			kept.set( key, record );
 			fill( record, contentHtml.value );
+		}
+
+		/*
+		 * custom-html.js marks the Save button it found at start-up and blocks it on lint errors:
+		 * after a move, the new button takes the mark, and the widget's control is pointed at it.
+		 */
+		function keepCustomHtmlSave( record ) {
+			const save = root.value?.querySelector?.( '.widget-control-save' );
+			if ( ! save || ! record.content.parentNode?.querySelector?.( ':scope > .custom-html-widget-fields' ) ) {
+				return;
+			}
+			save.classList.add( 'custom-html-widget-save-button' );
+			const jQuery = globalThis.jQuery;
+			const control = globalThis.wp?.customHtmlWidgets?.widgetControls?.[ idFormat.value ];
+			if ( control && typeof jQuery === 'function' ) {
+				control.saveButton = jQuery( save );
+			}
+		}
+
+		/*
+		 * Writes the visual editors inside the form into their fields, as text.js's listener on the
+		 * Save button it found at start-up does (triggerChangeIfDirty()); a moved widget's new Save
+		 * button has no such listener.
+		 */
+		function syncEditors() {
+			const holder = form.value;
+			const editors = globalThis.tinymce?.editors;
+			const list = Array.isArray( editors ) ? editors : Object.values( editors ?? {} );
+			const jQuery = globalThis.jQuery;
+			for ( const editor of list ) {
+				const element = editor?.getElement?.();
+				if ( ! element || ! holder?.contains?.( element ) || ! editor.isDirty?.() || editor.isHidden?.() ) {
+					continue;
+				}
+				editor.save?.();
+				if ( typeof jQuery === 'function' ) {
+					jQuery( element ).trigger?.( 'change' );
+				}
+			}
 		}
 
 		// Sets the kept nodes aside when the element goes (a move re-creates it).
@@ -315,6 +363,7 @@ export default {
 				return;
 			}
 			event.preventDefault();
+			syncEditors();
 			emit( 'save', form.value );
 		}
 

@@ -490,3 +490,51 @@ test( 'drag: an open widget closes when its drag starts, as the sortable\'s star
 	await settle();
 	expect( [ open, during, widget.classes( 'open' ) ] ).toEqual( [ true, [ false, 'false' ], false ] );
 } );
+
+test( 'drag: after a move, Save first writes the visual editors of the form into their fields, as text.js\'s Save listener does, and the Custom HTML Save keeps its class', async () => {
+	boxes( BOXES );
+	const triggered = [];
+	const jQuery = ( target ) => ( {
+		target,
+		on: () => {},
+		off: () => {},
+		trigger: ( type ) => triggered.push( [ target?.id ?? target?.tagName, type ] ),
+		triggerHandler: () => {},
+		addClass( name ) {
+			target?.classList?.add( name );
+			return this;
+		},
+	} );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	api.respondWith( async () => ( { sidebars: {} } ) );
+	const wrapper = await mountWidgets();
+	let widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	// What the Text widget's control puts beside the content: its visual editor's textarea.
+	const fields = document.createElement( 'div' );
+	fields.className = 'text-widget-fields custom-html-widget-fields';
+	fields.innerHTML = '<textarea id="el1_text" class="text" name=""></textarea>';
+	widget.find( '.widget-content' ).element.before( fields );
+	const textarea = fields.querySelector( 'textarea' );
+	const editor = { id: 'el1_text', getElement: () => textarea, isDirty: () => true, isHidden: () => false, save: () => {
+		textarea.value = 'Typed in the editor';
+	} };
+	window.tinymce = { editors: [ editor, { id: 'elsewhere', getElement: () => document.body, isDirty: () => true, isHidden: () => false, save: () => triggered.push( [ 'elsewhere', 'save' ] ) } ] };
+	try {
+		await dragTo( titleOf( widget ), [ [ 100, 490 ], [ 100, 495 ] ] );
+		widget = widgetOf( wrapper, 'text-2' );
+		await widget.find( '.widget-top' ).trigger( 'click' );
+		const save = widget.find( '.widget-control-save' );
+		const saveClass = save.classes( 'custom-html-widget-save-button' );
+		api.respondWith( async () => ( { widget: { ...sidebarWidget( 'text', 2 ) } } ) );
+		save.element.disabled = false;
+		await save.trigger( 'click' );
+		await settle();
+		expect( [ saveClass, triggered.filter( ( [ , type ] ) => type !== 'widget-updated' ), textarea.value, api.calls.at( -1 ).route ] ).toEqual( [ true, [ [ 'el1_text', 'change' ] ], 'Typed in the editor', 'wp-admin/v1/widgets/text-2' ] );
+	} finally {
+		delete window.tinymce;
+	}
+} );

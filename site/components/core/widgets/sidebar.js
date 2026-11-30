@@ -54,7 +54,7 @@ export default {
 					<div v-if="sidebar.description" class="sidebar-description">
 						<p class="description"><InlineMarkup :html="sidebar.description" /></p>
 					</div>
-					<template v-for="( entry, index ) in widgets" :key="entry.id">
+					<template v-for="( entry, index ) in widgets" :key="entry.partKey ?? entry.id">
 						<div v-if="before( index )" class="widget-placeholder"></div>
 						<WidgetsWidget :entry="entry" :labels="labels" :sidebar="sidebar.id" :index="index" :lifted="entry.id === lifted" @save="( form ) => $emit( 'save', entry, form )" @remove="$emit( 'remove', entry )" @dirty="$emit( 'dirty', entry )" />
 					</template>
@@ -81,7 +81,7 @@ export default {
 				<div v-if="sidebar.description" class="sidebar-description">
 					<p class="description"><InlineMarkup :html="sidebar.description" /></p>
 				</div>
-				<template v-for="( entry, index ) in widgets" :key="entry.id">
+				<template v-for="( entry, index ) in widgets" :key="entry.partKey ?? entry.id">
 					<div v-if="before( index )" class="widget-placeholder"></div>
 					<WidgetsWidget :entry="entry" :labels="labels" :sidebar="sidebar.id" :index="index" :lifted="entry.id === lifted" @save="( form ) => $emit( 'save', entry, form )" @remove="$emit( 'remove', entry )" @dirty="$emit( 'dirty', entry )" />
 				</template>

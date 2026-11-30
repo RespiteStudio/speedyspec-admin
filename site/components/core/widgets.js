@@ -22,10 +22,15 @@ export const ADDED_DELAY_MS = 250;
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const isObject = ( value ) => Boolean( value ) && typeof value === 'object' && ! Array.isArray( value );
 
+// Each entry's own key for its part: data read again in place makes new entries under the same
+// widget IDs, and their parts are made anew for them (widgets/widget.js keeps nodes per entry).
+let entryKeys = 0;
+
 /** A widget of the page, from the data's widget (or an available widget's). */
 export function widgetEntry( raw, extra = {} ) {
 	return reactive( {
 		...raw,
+		partKey: String( raw?.id ?? '' ) + '#' + String( ++entryKeys ),
 		open: false,
 		initialized: false,
 		dirty: false,

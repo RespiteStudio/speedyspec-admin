@@ -404,5 +404,72 @@ test( 'core widget scripts: the first opening takes their own first-click start 
 	const widget = widgetOf( wrapper, 'text-2' );
 	await widget.find( '.widget-top' ).trigger( 'click' );
 	await widget.find( '.widget-top' ).trigger( 'click' );
-	expect( offs.filter( ( [ , events ] ) => events === 'click.toggle-widget-expanded' ) ).toEqual( [ [ 'text-2', 'click.toggle-widget-expanded' ] ] );
+	// At the click, and again just before the page starts them.
+	expect( offs.filter( ( [ , events ] ) => events === 'click.toggle-widget-expanded' ) ).toEqual( [ [ 'text-2', 'click.toggle-widget-expanded' ], [ 'text-2', 'click.toggle-widget-expanded' ] ] );
+} );
+
+test( 'reload: the page\'s data read again in place (same IDs) fills each widget with its new form', async () => {
+	const { h, shallowRef } = await import( 'vue' );
+	const { mountPart } = await import( '../../helpers/mount.mjs' );
+	const { default: Contracted } = await import( '../../../site/runtime/Contracted.js' );
+	const { host } = await import( './data.mjs' );
+	const record = host();
+	const data = shallowRef( widgetsData() );
+	const wrapper = mountPart( { render: () => h( Contracted, { id: 'core/widgets', data: data.value, page: { path: 'widgets.php', title: 'Widgets' } } ) }, { provide: record.provide, attachTo: document.body } );
+	await settle();
+	const fresh = widgetsData();
+	const footer = fresh.sidebars.find( ( entry ) => entry.id === 'sidebar-1' );
+	footer.widgets = footer.widgets.map( ( widget ) => ( widget.id === 'text-2' ? { ...widget, formHtml: '<p class="reloaded">Read again</p>' } : widget ) );
+	data.value = fresh;
+	await settle();
+	expect( widgetOf( wrapper, 'text-2' ).find( '.widget-content p.reloaded' ).exists() ).toBe( true );
+	wrapper.unmount();
+} );
+
+test( 'fill: a widget deleted while its form waits for the screen\'s scripts runs nothing of its form', async () => {
+	const { SCREEN_ASSETS } = await import( '../../../site/kit/LegacyHtml.js' );
+	let ready = null;
+	const assets = new Promise( ( resolve ) => {
+		ready = resolve;
+	} );
+	api.respondWith( async () => ( { deleted: true, available: null } ) );
+	const data = withWidgets( [ sidebarWidget( 'search', 2, { formHtml: '<p>Form</p><script>window.__ran = 1;</script>' } ) ] );
+	const wrapper = await mountWidgets( data, undefined, { [ SCREEN_ASSETS ]: { ready: () => assets } } );
+	const { FILLED_EVENT } = await import( '../../../site/kit/LegacyHtml.js' );
+	const widget = widgetOf( wrapper, 'search-2' );
+	const content = widget.find( '.widget-content' ).element;
+	const fills = [];
+	content.addEventListener( FILLED_EVENT, () => fills.push( 'filled' ) );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	await widget.find( '.widget-control-remove' ).trigger( 'click' );
+	await settle();
+	const gone = ! widgetOf( wrapper, 'search-2' ).exists();
+	ready();
+	await settle();
+	expect( [ gone, window.__ran, fills ] ).toEqual( [ true, undefined, [] ] );
+} );
+
+test( 'core widget scripts: their own first-click start is taken off again once the screen\'s scripts are in, before the page starts them', async () => {
+	const { SCREEN_ASSETS } = await import( '../../../site/kit/LegacyHtml.js' );
+	let ready = null;
+	const assets = new Promise( ( resolve ) => {
+		ready = resolve;
+	} );
+	const steps = [];
+	const jQuery = ( target ) => ( { target, trigger: () => {}, triggerHandler: () => {}, on: () => {}, off: ( events ) => steps.push( 'off ' + events ) } );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	try {
+		const wrapper = await mountWidgets( undefined, undefined, { [ SCREEN_ASSETS ]: { ready: () => assets } } );
+		await widgetOf( wrapper, 'text-2' ).find( '.widget-top' ).trigger( 'click' );
+		window.wp = { textWidgets: { widgetControls: {}, handleWidgetAdded: () => steps.push( 'start' ) } };
+		steps.push( 'ready' );
+		ready();
+		await settle();
+		expect( steps.filter( ( step ) => step !== 'off .wpAdminWidgets' ) ).toEqual( [ 'off click.toggle-widget-expanded', 'ready', 'off click.toggle-widget-expanded', 'start' ] );
+	} finally {
+		delete window.wp;
+	}
 } );

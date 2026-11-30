@@ -34,7 +34,7 @@ export default {
 					<p class="description">{{ labels.availableDescription }}</p>
 				</div>
 				<div id="widget-list">
-					<WidgetsWidget v-for="entry in available" :key="entry.id" :entry="entry" :labels="labels" template :in-question="chooserFor === entry.id" @choose="$emit( 'choose', entry )">
+					<WidgetsWidget v-for="entry in available" :key="entry.partKey ?? entry.id" :entry="entry" :labels="labels" template :in-question="chooserFor === entry.id" @choose="$emit( 'choose', entry )">
 						<WidgetsChooser v-if="chooserFor === entry.id" :sidebars="sidebars" :labels="labels" @add="( sidebar ) => $emit( 'add', entry, sidebar )" @cancel="$emit( 'cancel' )" />
 					</WidgetsWidget>
 				</div>

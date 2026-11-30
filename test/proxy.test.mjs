@@ -535,9 +535,10 @@ test( 'an expired site entry cannot crash a pending response (regression)', asyn
 	assert.equal( ( await request( port, { url: '/sites/3/wp-admin/admin-ajax.php', headers: { cookie: 'c=1' } } ) ).status, 200 );
 	const slow = request( port, { url: '/sites/3/wp-admin/slow-redirect.php', headers: { 'sec-fetch-dest': 'iframe', host: 'admin.test:8890' } } );
 	await sleep( 300 );
-	// A nonce-bearing request refreshes the now-expired entry (here to nothing) while the first is still pending.
+	// A nonce-bearing request refreshes the now-expired entry to nothing, which forgets the site, while the
+	// first is still pending.
 	sitesBody = '[]';
-	assert.equal( ( await request( port, { url: '/sites/3/wp-json/', headers: { cookie: 'c=1', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/', headers: { cookie: 'c=1', 'x-wp-nonce': 'n' } } ) ).status, 404 );
 	const res = await slow;
 	assert.equal( res.status, 302 );
 	assert.equal( res.headers.location, 'http://admin.test:8890/sites/3/wp-admin/options-general.php' );
@@ -636,6 +637,91 @@ test( 'an expired site entry keeps serving cookie-only requests; only nonce or A
 	await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: withNonce } );
 	await request( port, { url: '/sites/3/wp-json/wp/v2/y', headers: withNonce } );
 	assert.equal( last.url, '/moved3/wp-json/wp/v2/y' );
+} );
+
+test( 'the site map forgets: an expired entry whose refresh answers without it is removed, and the site answers 404', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
+	t.after( () => close( server ) );
+	const port = await listen( server );
+	const withNonce = { cookie: 'c=1', 'x-wp-nonce': 'n' };
+	sitesBody = JSON.stringify( [ { id: 3, home: home3() } ] );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: withNonce } ) ).status, 200 );
+	await sleep( 150 );
+	// The site was deleted: WordPress's list no longer has it.
+	sitesBody = JSON.stringify( [ { id: 4, home: `http://127.0.0.1:${proxy.upPort}/site4` } ] );
+	const refreshed = await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: withNonce } );
+	assert.equal( refreshed.status, 404 );
+	// The entry is gone: a cookie-only request, which a stale entry would have served, asks again as for an unknown id.
+	sitesBody = '{"code":"rest_cookie_invalid_nonce"}';
+	const next = await request( port, { url: '/sites/3/wp-admin/options.php', headers: { cookie: 'c=1', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( next.status, 404 );
+	assert.deepEqual( JSON.parse( next.body ), { code: 'admin_unknown_site' } );
+} );
+
+test( 'the site map keeps an expired entry for a request that cannot refresh it', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
+	t.after( () => close( server ) );
+	const port = await listen( server );
+	sitesBody = JSON.stringify( [ { id: 3, home: home3() } ] );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: { cookie: 'c=1', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	await sleep( 150 );
+	sitesBody = '[]';
+	sitesCalls = 0;
+	// A cookie without a nonce cannot list the sites: the stale entry is served, and WordPress is not asked.
+	const frame = await request( port, { url: '/sites/3/wp-admin/options.php', headers: { cookie: 'c=1', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( frame.status, 200 );
+	assert.equal( sitesCalls, 0 );
+} );
+
+test( 'the site map keeps an expired entry when its refresh fails', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
+	t.after( () => close( server ) );
+	const port = await listen( server );
+	const withNonce = { cookie: 'c=1', 'x-wp-nonce': 'n' };
+	sitesBody = JSON.stringify( [ { id: 3, home: home3() } ] );
+	assert.equal( ( await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: withNonce } ) ).status, 200 );
+	await sleep( 150 );
+	// Not a list: the refresh fails, and says nothing about the site.
+	sitesBody = '{"code":"rest_cookie_invalid_nonce"}';
+	const res = await request( port, { url: '/sites/3/wp-json/wp/v2/x', headers: withNonce } );
+	assert.equal( res.status, 200 );
+	assert.equal( last.url, '/site3/wp-json/wp/v2/x' );
+} );
+
+// `count` sites, ids from `first`, in one list.
+const manySites = ( first, count ) => JSON.stringify( Array.from( { length: count }, ( _, i ) => ( { id: first + i, home: `http://127.0.0.1:${proxy.upPort}/site${first + i}` } ) ) );
+
+test( 'the site map is bounded: 1001 sites learnt keep 1000, and the first learnt goes first', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesNegativeTtlMs: 0 } );
+	t.after( () => close( server ) );
+	const port = await listen( server );
+	sitesBody = manySites( 1, 1001 );
+	assert.equal( ( await request( port, { url: '/sites/1001/wp-admin/admin-ajax.php', headers: { cookie: 'c=1', 'x-wp-nonce': 'n' } } ) ).status, 200 );
+	// From here a lookup learns nothing: only what the map kept routes.
+	sitesBody = '{"code":"rest_cookie_invalid_nonce"}';
+	const frame = ( id ) => request( port, { url: `/sites/${id}/wp-admin/options.php`, headers: { cookie: 'c=1', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( ( await frame( 1 ) ).status, 404, 'The first learnt is gone.' );
+	assert.equal( ( await frame( 2 ) ).status, 200, 'The second learnt is kept.' );
+	assert.equal( ( await frame( 1000 ) ).status, 200 );
+} );
+
+test( 'the site map is bounded: a refreshed entry moves to the back', async ( t ) => {
+	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir, sitesTtlMs: 100, sitesNegativeTtlMs: 0 } );
+	t.after( () => close( server ) );
+	const port = await listen( server );
+	const withNonce = { cookie: 'c=1', 'x-wp-nonce': 'n' };
+	sitesBody = manySites( 1, 1000 );
+	assert.equal( ( await request( port, { url: '/sites/1/wp-admin/admin-ajax.php', headers: withNonce } ) ).status, 200 );
+	await sleep( 150 );
+	// Site 1, the first learnt, is refreshed; then one more site is learnt.
+	sitesBody = manySites( 1, 1 );
+	assert.equal( ( await request( port, { url: '/sites/1/wp-admin/admin-ajax.php', headers: withNonce } ) ).status, 200 );
+	sitesBody = manySites( 1001, 1 );
+	assert.equal( ( await request( port, { url: '/sites/1001/wp-admin/admin-ajax.php', headers: withNonce } ) ).status, 200 );
+	sitesBody = '{"code":"rest_cookie_invalid_nonce"}';
+	const frame = ( id ) => request( port, { url: `/sites/${id}/wp-admin/options.php`, headers: { cookie: 'c=1', 'sec-fetch-dest': 'iframe' } } );
+	assert.equal( ( await frame( 1 ) ).status, 200, 'The refreshed entry is kept.' );
+	assert.equal( ( await frame( 2 ) ).status, 404, 'The oldest one left goes instead.' );
 } );
 
 test( 'site entries are validated before they are cached: a bad id or home is never routed to', async ( t ) => {

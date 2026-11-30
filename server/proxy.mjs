@@ -12,6 +12,7 @@ import { classifyStatic, mayServe } from './tiers.mjs';
 const SITE_PATH = /^\/sites\/(\d+)(?=\/|$)/;
 const SITES_MAX_BYTES = 1024 * 1024;
 const NEGATIVE_MAX_ENTRIES = 1000;
+const SITES_MAX_ENTRIES = 1000;
 const ADMIN_NAVIGATION = /^(?:\/sites\/\d+)?\/wp-admin(?:\/|$)/;
 
 function json( res, status, body, extraHeaders = {} ) {
@@ -68,9 +69,10 @@ export function createServer( config ) {
 	const negativeTtlMs = config.sitesNegativeTtlMs ?? 3_000;
 	const fsImpl = config.fs ?? realFs;
 
-	// The one thing that is cached: id -> { home, expires }, merged across users, plus unknown ids for a few seconds.
-	// In-flight fetches and unknown ids are keyed by a hash of the caller's credentials: one user's list says
-	// nothing about another's.
+	// The one thing that is cached: id -> { home, expires }, merged across users (at most SITES_MAX_ENTRIES,
+	// the first learnt going first), plus unknown ids for a few seconds. A site's home is not secret, and
+	// WordPress checks every request. In-flight fetches and unknown ids are keyed by a hash of the caller's
+	// credentials: one user's list says nothing about another's.
 	const sites = new Map();
 	const unknown = new Map();
 	const inflight = new Map();
@@ -195,7 +197,9 @@ export function createServer( config ) {
 
 	// A site entry once learnt is kept after its TTL: WordPress's sites route needs a nonce or
 	// Authorization, which frame navigations, form posts and assets never carry, so only such a request
-	// can refresh it, and a failed refresh keeps the entry that was known.
+	// can refresh it, and a failed refresh keeps the entry that was known. A refresh that WordPress
+	// answers with a list without the site forgets it (a deleted site, or one the user left): a later
+	// lookup asks again, as for an unknown id.
 	const fresh = ( id ) => ( sites.get( id )?.expires ?? 0 ) > Date.now();
 
 	// Whether a request can make WordPress list the user's sites.
@@ -242,6 +246,15 @@ export function createServer( config ) {
 		}
 	}
 
+	// Learning or refreshing a site puts it at the back; past SITES_MAX_ENTRIES the first in line goes.
+	function learnSite( site ) {
+		sites.delete( site.id );
+		sites.set( site.id, { home: site.home, expires: Date.now() + sitesTtlMs } );
+		while ( sites.size > SITES_MAX_ENTRIES ) {
+			sites.delete( sites.keys().next().value );
+		}
+	}
+
 	async function lookupSite( req, id ) {
 		if ( fresh( id ) ) {
 			return;
@@ -264,8 +277,12 @@ export function createServer( config ) {
 		for ( const raw of list ?? [] ) {
 			const site = validSite( raw );
 			if ( site ) {
-				sites.set( site.id, { home: site.home, expires: Date.now() + sitesTtlMs } );
+				learnSite( site );
 			}
+		}
+		// Another lookup may have refreshed it meanwhile: only an entry still past its TTL is forgotten.
+		if ( list && stale && ! fresh( id ) && ! list.some( ( raw ) => validSite( raw )?.id === id ) ) {
+			sites.delete( id );
 		}
 		if ( list && ! sites.has( id ) && negativeTtlMs > 0 ) {
 			rememberUnknown( negKey );

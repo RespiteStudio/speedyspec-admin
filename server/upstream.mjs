@@ -298,8 +298,12 @@ const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.
  * It does not match the native user pages' writes, which go to `wp-admin/v1/users/*`: none of
  * those routes can change the signed-in user's own capabilities (the bulk role change skips
  * one's own ID, the profile save drops one's own role, delete refuses oneself, Remove is per
- * site and the REST router checks capabilities on every request). A future route that can (a
- * super admin grant in the network batch, say) must be added here.
+ * site and the REST router checks capabilities on every request). A future route that can must
+ * be added here. The network Edit User's super admin grant rides on `wp-admin/v1/users/{id}` and
+ * is not matched: it changes another user's capabilities, never the caller's (classic shows it
+ * only off one's own profile, and the native save drops it there). The proxy forgets only the
+ * caller's entry, so a match would change nothing; the granted user's cached entry stays stale
+ * for at most its 30-second lifetime, as after a role change another administrator makes.
  *
  * It does not match admin-ajax.php: the classic plugin and update writes the screens still on the
  * legacy path send there (network/plugins.php, update-core.php), the classic editors' Ajax save

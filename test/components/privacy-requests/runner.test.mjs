@@ -203,3 +203,31 @@ test( 'a run is dropped when new page data comes: no state and no results from t
 	await settle();
 	expect( [ shownState( download( wrapper, 8 ) ), wrapper.find( 'tr.request-results' ).exists(), wrapper.record.assigned ] ).toEqual( [ [ 'export-personal-data-idle' ], false, [] ] );
 } );
+
+test( 'a run stops when the page goes away: no step posted after it, and no file followed', async () => {
+	let release = null;
+	api.respondWith( () => new Promise( ( resolve ) => {
+		release = () => resolve( { done: true, url: URL_ZIP } );
+	} ) );
+	const wrapper = await mountRequests( requestsData( EXPORT, { runners: { count: 2 } } ) );
+	await download( wrapper, 8 ).find( '.export-personal-data-idle button' ).trigger( 'click' );
+	await settle();
+	wrapper.unmount();
+	release();
+	await settle( 8 );
+	expect( [ api.calls.length, wrapper.record.assigned ] ).toEqual( [ 1, [] ] );
+} );
+
+test( 'a last step answered after the page went away: the file is not followed', async () => {
+	let release = null;
+	api.respondWith( () => new Promise( ( resolve ) => {
+		release = () => resolve( { done: true, url: URL_ZIP } );
+	} ) );
+	const wrapper = await mountRequests( requestsData( EXPORT, { runners: { count: 1 } } ) );
+	await download( wrapper, 8 ).find( '.export-personal-data-idle button' ).trigger( 'click' );
+	await settle();
+	wrapper.unmount();
+	release();
+	await settle( 8 );
+	expect( [ api.calls.length, wrapper.record.assigned ] ).toEqual( [ 1, [] ] );
+} );

@@ -1,4 +1,4 @@
-import { inject, reactive } from 'vue';
+import { inject, onBeforeUnmount, reactive } from 'vue';
 import { advanced, failedState, isFileUrl, runState, summary } from './runner-state.js';
 import { failureText } from '../list-table-parts/page-chrome.js';
 
@@ -33,6 +33,9 @@ const ACTIONS = {
  *   a download with an http(s) file URL the file is followed. A second run of a request while one
  *   runs is ignored.
  * - `reset()`: drops every state, and the answers of runs still on their way.
+ *
+ * The runs stop when the page goes away (classic's Ajax loop ends with its page): no step is
+ * posted and no file followed after the unmount.
  *
  * @param {{post: Function}} api The admin API.
  * @return {{states: object, phaseOf: Function, run: Function, reset: Function}} The runs.
@@ -103,6 +106,8 @@ export function useRequestRunner( api ) {
 			delete states[ id ];
 		}
 	}
+
+	onBeforeUnmount( reset );
 
 	return { states, phaseOf, run, reset };
 }

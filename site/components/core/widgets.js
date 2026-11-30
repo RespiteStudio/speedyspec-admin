@@ -69,6 +69,10 @@ export function widgetEntry( raw, extra = {} ) {
  * - Clear Inactive Widgets: `POST widgets/clear-inactive`, no question asked, as classic.
  * - While a widget has unsaved changes (widgets/dirty.js), leaving asks classic's question.
  *
+ * Add, delete, the layout and Clear Inactive Widgets go through one queue, one write at a time.
+ * Each reads what it sends when it is sent: a layout names a widget added before it, and an add
+ * takes its place from the layout stored, or put back, before it.
+ *
  * The sidebars open and close in the page only. Failures are said in a page notice.
  * The page's root carries `js`, as admin-header.php turns the body's `no-js` into `js`: the
  * classic no-JS links (`hide-if-js`) hide and the toggles (`hide-if-no-js`) show.
@@ -97,6 +101,16 @@ export default {
 		// The layout WordPress has stored, as far as the page knows: the data's, then each write's
 		// that succeeded. A failed layout write puts the page back to it.
 		let confirmed = {};
+		// Every write but a widget's Save, one at a time; the adds not yet answered.
+		let writeQueue = Promise.resolve();
+		const pendingAdds = new Set();
+		function enqueue( task ) {
+			writeQueue = writeQueue.then( task ).catch( ( error ) => {
+				// The queue goes on after a failure of a write's own handling.
+				console.warn( 'A widget write could not be handled:', error );
+			} );
+			return writeQueue;
+		}
 		const messages = ref( [] );
 		const clear = reactive( { enabled: false, label: '', description: '', busy: false } );
 		const availableClosed = ref( false );
@@ -275,7 +289,6 @@ export default {
 			await nextTick();
 
 			const fields = serializeForm( elementOf( entry )?.querySelector( 'form' ) ?? null );
-			const at = list( layout.value[ sidebarId ] ).indexOf( id );
 			entry.addNew = '';
 			if ( fromChooser ) {
 				globalThis.setTimeout( () => {
@@ -287,29 +300,37 @@ export default {
 			}
 
 			entry.busy = true;
-			try {
-				const answer = await api.post( ROUTE, { idBase: template.idBase, number: multi ? number : 0, sidebar: sidebarId, position: Math.max( at, 0 ), fields } );
-				confirmed = add( confirmed, sidebarId, Math.max( at, 0 ), id );
-				const stored = isObject( answer?.widget ) ? answer.widget : {};
-				for ( const key of [ 'number', 'noForm', 'width', 'height', 'savable' ] ) {
-					if ( key in stored ) {
-						entry[ key ] = stored[ key ];
+			pendingAdds.add( id );
+			return enqueue( async () => {
+				// Its sidebar and place as the layout is when the add is sent: a layout write queued
+				// before it has been stored, or put back.
+				const placedIn = sidebarOf( layout.value, id ) ?? sidebarId;
+				const at = Math.max( list( layout.value[ placedIn ] ).indexOf( id ), 0 );
+				try {
+					const answer = await api.post( ROUTE, { idBase: template.idBase, number: multi ? number : 0, sidebar: placedIn, position: at, fields } );
+					confirmed = add( confirmed, placedIn, at, id );
+					const stored = isObject( answer?.widget ) ? answer.widget : {};
+					for ( const key of [ 'number', 'noForm', 'width', 'height', 'savable' ] ) {
+						if ( key in stored ) {
+							entry[ key ] = stored[ key ];
+						}
 					}
+					if ( placedIn === INACTIVE ) {
+						recountInactive();
+					}
+				} catch ( error ) {
+					layout.value = remove( layout.value, id );
+					delete widgets[ id ];
+					dirty.clear( id );
+					if ( ! multi ) {
+						template.hidden = false;
+					}
+					await failed( error, 'The widget could not be added:' );
+				} finally {
+					pendingAdds.delete( id );
+					entry.busy = false;
 				}
-				if ( sidebarId === INACTIVE ) {
-					recountInactive();
-				}
-			} catch ( error ) {
-				layout.value = remove( layout.value, id );
-				delete widgets[ id ];
-				dirty.clear( id );
-				if ( ! multi ) {
-					template.hidden = false;
-				}
-				await failed( error, 'The widget could not be added:' );
-			} finally {
-				entry.busy = false;
-			}
+			} );
 		}
 
 		async function saveWidget( entry, form ) {
@@ -342,43 +363,71 @@ export default {
 		}
 
 		async function deleteWidget( entry ) {
-			const sidebarId = sidebarOf( layout.value, entry.id );
-			if ( entry.busy || sidebarId === null ) {
+			if ( entry.busy || sidebarOf( layout.value, entry.id ) === null ) {
 				return;
 			}
 			entry.busy = true;
-			try {
-				const answer = await api.del( ROUTE + '/' + encodeURIComponent( entry.id ) + '?sidebar=' + encodeURIComponent( sidebarId ) );
-				layout.value = remove( layout.value, entry.id );
-				confirmed = remove( confirmed, entry.id );
-				delete widgets[ entry.id ];
-				dirty.clear( entry.id );
-				// A single widget shows again among the available ones.
-				const shown = isObject( answer?.available ) && typeof answer.available.id === 'string' ? answer.available.id : ( Number.isInteger( entry.number ) ? null : entry.id );
-				const template = available.value.find( ( candidate ) => candidate.id === shown );
-				if ( template ) {
-					template.hidden = false;
+			return enqueue( async () => {
+				// The sidebar that holds it when the delete is sent.
+				const sidebarId = sidebarOf( layout.value, entry.id );
+				try {
+					if ( sidebarId === null ) {
+						return;
+					}
+					const answer = await api.del( ROUTE + '/' + encodeURIComponent( entry.id ) + '?sidebar=' + encodeURIComponent( sidebarId ) );
+					layout.value = remove( layout.value, entry.id );
+					confirmed = remove( confirmed, entry.id );
+					delete widgets[ entry.id ];
+					dirty.clear( entry.id );
+					// A single widget shows again among the available ones.
+					const shown = isObject( answer?.available ) && typeof answer.available.id === 'string' ? answer.available.id : ( Number.isInteger( entry.number ) ? null : entry.id );
+					const template = available.value.find( ( candidate ) => candidate.id === shown );
+					if ( template ) {
+						template.hidden = false;
+					}
+					dropEmptiedOrphan( sidebarId );
+					if ( sidebarId === INACTIVE ) {
+						recountInactive();
+					}
+				} catch ( error ) {
+					await failed( error, 'The widget could not be deleted:' );
+				} finally {
+					entry.busy = false;
 				}
-				dropEmptiedOrphan( sidebarId );
-				if ( sidebarId === INACTIVE ) {
-					recountInactive();
+			} );
+		}
+
+		/*
+		 * The layout WordPress stored, with each add still waiting to be sent kept where the page
+		 * shows it: a failed layout write puts the page back to it.
+		 */
+		function restoreConfirmed() {
+			const shown = layout.value;
+			let next = confirmed;
+			for ( const id of pendingAdds ) {
+				const sidebarId = sidebarOf( shown, id );
+				if ( sidebarId !== null ) {
+					next = add( next, sidebarId, list( shown[ sidebarId ] ).indexOf( id ), id );
 				}
-			} catch ( error ) {
-				await failed( error, 'The widget could not be deleted:' );
-			} finally {
-				entry.busy = false;
+			}
+			layout.value = next;
+			for ( const sidebar of sidebars.value ) {
+				if ( sidebar.kind === 'orphan' && list( next[ sidebar.id ] ).length > 0 ) {
+					sidebar.gone = false;
+				}
 			}
 		}
 
-		// Layout writes go one after the other. A failure puts the widgets back to the last layout
-		// WordPress stored, only when no newer layout is waiting to be stored.
-		let layoutQueue = Promise.resolve();
+		/*
+		 * A layout write: what it sends is the layout when it is sent. A failure puts the widgets
+		 * back to the last layout WordPress stored, only when no newer layout is waiting.
+		 */
 		let layoutWrites = 0;
 		function saveLayout( sidebarId ) {
 			const mine = ++layoutWrites;
-			const sent = layout.value;
-			const body = layoutBody( sent );
-			layoutQueue = layoutQueue.then( async () => {
+			return enqueue( async () => {
+				const sent = layout.value;
+				const body = layoutBody( sent );
 				busySidebar.value = sidebarId;
 				try {
 					await api.post( ROUTE + '/layout', { sidebars: body } );
@@ -386,12 +435,7 @@ export default {
 					recountInactive();
 				} catch ( error ) {
 					if ( mine === layoutWrites ) {
-						layout.value = confirmed;
-						for ( const sidebar of sidebars.value ) {
-							if ( sidebar.kind === 'orphan' && list( confirmed[ sidebar.id ] ).length > 0 ) {
-								sidebar.gone = false;
-							}
-						}
+						restoreConfirmed();
 						recountInactive();
 					}
 					await failed( error, 'The widgets could not be arranged:' );
@@ -400,11 +444,7 @@ export default {
 						busySidebar.value = null;
 					}
 				}
-			} ).catch( ( error ) => {
-				// The queue goes on after a failure of its own handling.
-				console.warn( 'A layout write could not be handled:', error );
 			} );
-			return layoutQueue;
 		}
 
 		async function clearInactive() {
@@ -412,20 +452,23 @@ export default {
 				return;
 			}
 			clear.busy = true;
-			try {
-				await api.post( ROUTE + '/clear-inactive', {} );
-				for ( const id of list( layout.value[ INACTIVE ] ) ) {
-					delete widgets[ id ];
-					dirty.clear( id );
+			return enqueue( async () => {
+				try {
+					await api.post( ROUTE + '/clear-inactive', {} );
+					// What WordPress cleared: the inactive widgets it had stored.
+					for ( const id of list( confirmed[ INACTIVE ] ) ) {
+						delete widgets[ id ];
+						dirty.clear( id );
+						layout.value = remove( layout.value, id );
+					}
+					confirmed = { ...confirmed, [ INACTIVE ]: [] };
+					recountInactive();
+				} catch ( error ) {
+					await failed( error, 'The inactive widgets could not be cleared:' );
+				} finally {
+					clear.busy = false;
 				}
-				layout.value = { ...layout.value, [ INACTIVE ]: [] };
-				confirmed = { ...confirmed, [ INACTIVE ]: [] };
-				clear.enabled = false;
-			} catch ( error ) {
-				await failed( error, 'The inactive widgets could not be cleared:' );
-			} finally {
-				clear.busy = false;
-			}
+			} );
 		}
 
 		// The chooser --------------------------------------------------------------------------------

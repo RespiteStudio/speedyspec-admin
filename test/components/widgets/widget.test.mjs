@@ -473,3 +473,109 @@ test( 'core widget scripts: their own first-click start is taken off again once 
 		delete window.wp;
 	}
 } );
+
+test( 'save: a visual editor text.js owns is blurred on Save, so its debounced change after the answer leaves the widget saved', async () => {
+	const jQuery = ( target ) => ( {
+		on: () => {},
+		off: () => {},
+		trigger: ( type ) => target?.dispatchEvent?.( new Event( type, { bubbles: true } ) ),
+		triggerHandler: () => {},
+	} );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const fields = document.createElement( 'div' );
+	fields.className = 'text-widget-fields';
+	fields.innerHTML = '<textarea id="el1_text" class="text" name=""></textarea>';
+	widget.find( '.widget-content' ).element.before( fields );
+	const textarea = fields.querySelector( 'textarea' );
+	// text.js's own state for its editor: triggerChangeIfDirty() and the NodeChange debounce.
+	let editorDirty = true;
+	let needsTrigger = true;
+	let previous = textarea.value;
+	const triggerChangeIfDirty = () => {
+		if ( editorDirty ) {
+			textarea.value = 'Typed in the editor';
+			editorDirty = false;
+		}
+		if ( needsTrigger && previous !== textarea.value ) {
+			jQuery( textarea ).trigger( 'change' );
+			needsTrigger = false;
+			previous = textarea.value;
+		}
+	};
+	const editor = {
+		id: 'el1_text',
+		getElement: () => textarea,
+		isDirty: () => editorDirty,
+		isHidden: () => false,
+		save: () => {
+			textarea.value = 'Typed in the editor';
+			editorDirty = false;
+		},
+		fire: ( type ) => {
+			if ( type === 'blur' ) {
+				triggerChangeIfDirty();
+			}
+		},
+	};
+	window.tinymce = { editors: [ editor ] };
+	window.wp = { textWidgets: { widgetControls: { 'text-2': { editor } } } };
+	try {
+		api.respondWith( async () => ( { widget: { ...sidebarWidget( 'text', 2 ) } } ) );
+		const save = widget.find( '.widget-control-save' );
+		save.element.disabled = false;
+		await save.trigger( 'click' );
+		await settle();
+		const afterAnswer = widget.classes( 'widget-dirty' );
+		// The NodeChange debounce fires after the answer.
+		triggerChangeIfDirty();
+		await settle();
+		expect( [ textarea.value, afterAnswer, widget.classes( 'widget-dirty' ), api.calls.length ] ).toEqual( [ 'Typed in the editor', false, false, 1 ] );
+	} finally {
+		delete window.tinymce;
+		delete window.wp;
+	}
+} );
+
+test( 'save: a visual editor text.js does not own is still written into its field and changed on Save', async () => {
+	const triggered = [];
+	const jQuery = ( target ) => ( {
+		on: () => {},
+		off: () => {},
+		trigger: ( type ) => triggered.push( [ target?.id, type ] ),
+		triggerHandler: () => {},
+	} );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const fields = document.createElement( 'div' );
+	fields.innerHTML = '<textarea id="plugin_editor" name=""></textarea>';
+	widget.find( '.widget-content' ).element.before( fields );
+	const textarea = fields.querySelector( 'textarea' );
+	const fired = [];
+	const editor = { id: 'plugin_editor', getElement: () => textarea, isDirty: () => true, isHidden: () => false, save: () => {
+		textarea.value = 'Plugin text';
+	}, fire: ( type ) => fired.push( type ) };
+	window.tinymce = { editors: [ editor ] };
+	window.wp = { textWidgets: { widgetControls: { 'text-2': { editor: { other: true } } } } };
+	try {
+		api.respondWith( async () => ( { widget: { ...sidebarWidget( 'text', 2 ) } } ) );
+		const save = widget.find( '.widget-control-save' );
+		save.element.disabled = false;
+		await save.trigger( 'click' );
+		await settle();
+		expect( [ textarea.value, triggered.filter( ( [ , type ] ) => type === 'change' ), fired ] ).toEqual( [ 'Plugin text', [ [ 'plugin_editor', 'change' ] ], [] ] );
+	} finally {
+		delete window.tinymce;
+		delete window.wp;
+	}
+} );

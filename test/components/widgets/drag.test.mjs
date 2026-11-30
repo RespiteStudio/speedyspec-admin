@@ -369,6 +369,74 @@ test( 'drag: layout writes go one after the other; a failed one keeps the newer 
 	] );
 } );
 
+test( 'drag: a drag during a pending add waits for it, keeps the new widget on screen and names it in the layout body', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 350, 100 ], [ 400, 110 ] ] );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	const sentWhileAdding = api.calls.map( ( call ) => call.route );
+	answers[ 0 ].resolve( { widget: sidebarWidget( 'text', 4 ), sidebars: {} } );
+	await settle();
+	const body = api.calls[ 1 ]?.payload.sidebars;
+	answers[ 1 ].reject( apiError( 'Refused.', 400, 'widget_unknown' ) );
+	await settle();
+	expect( [ sentWhileAdding, body, shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [
+		[ 'wp-admin/v1/widgets' ],
+		{ wp_inactive_widgets: [ 'text-3' ], 'sidebar-1': [ 'text-4', 'text-2', 'search-2' ] },
+		[ 'search-2', 'text-4', 'text-2' ],
+	] );
+} );
+
+test( 'drag: an add queued after a layout write is sent once the layout is answered, at its place in the layout\'s result', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 350, 250 ], [ 400, 250 ] ] );
+	const sentWhileArranging = api.calls.map( ( call ) => call.route );
+	answers[ 0 ].reject( apiError( 'Refused.', 400 ) );
+	await settle();
+	const afterRollback = shownIn( wrapper, 'sidebar-1' );
+	const added = api.calls[ 1 ] ? [ api.calls[ 1 ].route, api.calls[ 1 ].payload.sidebar, api.calls[ 1 ].payload.position ] : null;
+	answers[ 1 ].resolve( { widget: sidebarWidget( 'text', 4 ), sidebars: {} } );
+	await settle();
+	expect( [ sentWhileArranging, afterRollback, added, shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [
+		[ 'wp-admin/v1/widgets/layout' ],
+		[ 'search-2', 'text-2', 'text-4' ],
+		[ 'wp-admin/v1/widgets', 'sidebar-1', 2 ],
+		[ 'search-2', 'text-2', 'text-4' ],
+	] );
+} );
+
+test( 'drag: a delete and Clear Inactive Widgets wait for a pending layout write', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await widgetOf( wrapper, 'text-2' ).find( '.widget-control-remove' ).trigger( 'click' );
+	await wrapper.find( '#inactive-widgets-control-remove' ).trigger( 'click' );
+	await settle();
+	const sentWhileArranging = api.calls.map( ( call ) => call.method + ' ' + call.route );
+	answers[ 0 ].resolve( { sidebars: {} } );
+	await settle();
+	const afterLayout = api.calls.map( ( call ) => call.method + ' ' + call.route );
+	answers[ 1 ].resolve( { deleted: 'text-2', available: null } );
+	await settle();
+	answers[ 2 ].resolve( {} );
+	await settle();
+	expect( [ sentWhileArranging, afterLayout, api.calls.map( ( call ) => call.method + ' ' + call.route ), shownIn( wrapper, 'sidebar-1' ), shownIn( wrapper, 'wp_inactive_widgets' ) ] ).toEqual( [
+		[ 'POST wp-admin/v1/widgets/layout' ],
+		[ 'POST wp-admin/v1/widgets/layout', 'DELETE wp-admin/v1/widgets/text-2?sidebar=sidebar-1' ],
+		[ 'POST wp-admin/v1/widgets/layout', 'DELETE wp-admin/v1/widgets/text-2?sidebar=sidebar-1', 'POST wp-admin/v1/widgets/clear-inactive' ],
+		[ 'search-2' ],
+		[],
+	] );
+} );
+
 test( 'drag: the document selects no text and pans nothing while a drag is under way', async () => {
 	boxes( BOXES );
 	const wrapper = await mountWidgets();
@@ -536,5 +604,38 @@ test( 'drag: after a move, Save first writes the visual editors of the form into
 		expect( [ saveClass, triggered.filter( ( [ , type ] ) => type !== 'widget-updated' ), textarea.value, api.calls.at( -1 ).route ] ).toEqual( [ true, [ [ 'el1_text', 'change' ] ], 'Typed in the editor', 'wp-admin/v1/widgets/text-2' ] );
 	} finally {
 		delete window.tinymce;
+	}
+} );
+
+test( 'drag: a moved Custom HTML widget with lint errors keeps its Save blocked, as custom-html.js marks the button it holds', async () => {
+	boxes( BOXES );
+	const jQuery = ( target ) => ( {
+		target,
+		on: () => {},
+		off: () => {},
+		trigger: () => {},
+		triggerHandler: () => {},
+	} );
+	jQuery.Event = function Event( type ) {
+		this.type = type;
+	};
+	window.jQuery = jQuery;
+	api.respondWith( async () => ( { sidebars: {} } ) );
+	const wrapper = await mountWidgets();
+	let widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const fields = document.createElement( 'div' );
+	fields.className = 'custom-html-widget-fields';
+	widget.find( '.widget-content' ).element.before( fields );
+	const control = { currentErrorAnnotations: [ { message: 'Unclosed div' } ], saveButton: null };
+	window.wp = { customHtmlWidgets: { widgetControls: { 'text-2': control } } };
+	try {
+		await dragTo( titleOf( widget ), [ [ 100, 490 ], [ 100, 495 ] ] );
+		widget = widgetOf( wrapper, 'text-2' );
+		await widget.find( '.widget-top' ).trigger( 'click' );
+		const save = widget.find( '.widget-control-save' );
+		expect( [ save.classes( 'custom-html-widget-save-button' ), save.classes( 'validation-blocked' ), save.classes( 'disabled' ), control.saveButton?.target === save.element ] ).toEqual( [ true, true, true, true ] );
+	} finally {
+		delete window.wp;
 	}
 } );

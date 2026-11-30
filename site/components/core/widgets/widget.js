@@ -302,21 +302,37 @@ export default {
 			if ( control && typeof jQuery === 'function' ) {
 				control.saveButton = jQuery( save );
 			}
+			// The lint errors the control holds block the new button, as its onUpdateErrorNotice() does.
+			const errors = Array.isArray( control?.currentErrorAnnotations ) ? control.currentErrorAnnotations.length : 0;
+			save.classList.toggle( 'validation-blocked', errors > 0 );
+			save.classList.toggle( 'disabled', errors > 0 );
 		}
 
 		/*
 		 * Writes the visual editors inside the form into their fields, as text.js's listener on the
 		 * Save button it found at start-up does (triggerChangeIfDirty()); a moved widget's new Save
 		 * button has no such listener.
+		 *
+		 * The editor text.js owns is blurred instead: its own blur listener runs
+		 * triggerChangeIfDirty(), which also resets text.js's state, so its NodeChange debounce
+		 * firing after the answer finds nothing to change.
 		 */
 		function syncEditors() {
 			const holder = form.value;
 			const editors = globalThis.tinymce?.editors;
 			const list = Array.isArray( editors ) ? editors : Object.values( editors ?? {} );
 			const jQuery = globalThis.jQuery;
+			const owned = globalThis.wp?.textWidgets?.widgetControls?.[ idFormat.value ]?.editor ?? null;
 			for ( const editor of list ) {
 				const element = editor?.getElement?.();
-				if ( ! element || ! holder?.contains?.( element ) || ! editor.isDirty?.() || editor.isHidden?.() ) {
+				if ( ! element || ! holder?.contains?.( element ) ) {
+					continue;
+				}
+				if ( owned !== null && editor === owned && typeof editor.fire === 'function' ) {
+					editor.fire( 'blur' );
+					continue;
+				}
+				if ( ! editor.isDirty?.() || editor.isHidden?.() ) {
 					continue;
 				}
 				editor.save?.();

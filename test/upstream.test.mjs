@@ -277,3 +277,29 @@ test( 'theme and file-editor writes change own capabilities: switching to, updat
 		assert.equal( changesOwnCapabilities( method, path, search ), false, `${ method } ${ path }${ search }` );
 	}
 } );
+
+import { toRestRoute } from '../server/upstream.mjs';
+
+test( 'toRestRoute: a /wp-json path reaches WordPress as ?rest_route=, which works with plain permalinks too', () => {
+	for ( const [ given, expected ] of [
+		[ '/wp-json/', '/?rest_route=%2F' ],
+		[ '/wp-json', '/?rest_route=%2F' ],
+		[ '/wp-json/wp-admin/v1/session', '/?rest_route=%2Fwp-admin%2Fv1%2Fsession' ],
+		[ '/wp-json/x?y=1', '/?rest_route=%2Fx&y=1' ],
+		[ '/wp-json/wp/v2/posts?per_page=2&_fields=id,title', '/?rest_route=%2Fwp%2Fv2%2Fposts&per_page=2&_fields=id,title' ],
+		[ '/site3/wp-json/wp/v2/x', '/site3/?rest_route=%2Fwp%2Fv2%2Fx' ],
+		[ '/WP-JSON/x', '/?rest_route=%2Fx' ],
+		[ '/wp-json/wp/v2/users/me%2Fx', '/?rest_route=%2Fwp%2Fv2%2Fusers%2Fme%2Fx' ],
+	] ) {
+		assert.equal( toRestRoute( given ), expected, given );
+	}
+} );
+
+test( 'toRestRoute: anything else is left alone, including a request that already names its rest_route', () => {
+	for ( const given of [
+		'/wp-admin/edit.php', '/wp-login.php?action=logout', '/wp-content/x.css', '/wp-jsonx/y', '/a/wp-json-b',
+		'/?rest_route=/wp/v2/x', '/wp-json/a?rest_route=/b', '/index.php?rest_route=%2Fwp%2Fv2%2Fx',
+	] ) {
+		assert.equal( toRestRoute( given ), given, given );
+	}
+} );

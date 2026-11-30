@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream';
 import realFs from 'node:fs';
-import { classify, resolveUpstream, rewriteLocation, filterRequestHeaders, filterResponseHeaders, isSignOut, changesOwnCapabilities } from './upstream.mjs';
+import { classify, resolveUpstream, rewriteLocation, filterRequestHeaders, filterResponseHeaders, isSignOut, changesOwnCapabilities, toRestRoute } from './upstream.mjs';
 import { resolveStatic, sendFile, staticKey, createPublicFiles, createSharedFiles } from './static.mjs';
 import { createAuthChecker, SESSION_MAX_BYTES } from './auth.mjs';
 import { classifyStatic, mayServe } from './tiers.mjs';
@@ -77,10 +77,12 @@ export function createServer( config ) {
 
 	const credentialKey = ( req ) => crypto.createHash( 'sha256' ).update( `${req.headers.cookie ?? ''}\0${req.headers.authorization ?? ''}` ).digest( 'hex' );
 
+	// Every request reaches WordPress here. REST paths go as `?rest_route=`, which routes in every permalink
+	// mode (see toRestRoute()); everything that decides how a request is treated reads the admin path first.
 	function upstreamRequest( { method, path: reqPath, headers, host } ) {
 		return http.request( {
 			protocol: upstream.protocol, hostname: upstream.hostname, port: upstream.port || 80,
-			method, path: reqPath, headers: { ...headers, host }, setHost: false, agent: false,
+			method, path: toRestRoute( reqPath ), headers: { ...headers, host }, setHost: false, agent: false,
 		} );
 	}
 

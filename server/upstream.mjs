@@ -104,6 +104,37 @@ export function resolveUpstream( pathname, sites, base, hostOverride ) {
 	return { origin: home.origin, path: home.pathname.replace( /\/+$/, '' ) + rest, host: home.host };
 }
 
+const REST_PATH = /^(.*?)\/wp-json(\/.*)?$/i;
+
+/**
+ * Turns an upstream `/wp-json/{route}` path (with any site prefix and query) into `/?rest_route={route}`.
+ *
+ * WordPress routes `/wp-json/` only while pretty permalinks are on: with Plain permalinks (and no rewrite
+ * rules on the web server) the path answers 404 and the admin could not load. `?rest_route=` reaches the
+ * same route in every permalink mode. A path that is not under `/wp-json`, or a request that already names
+ * its `rest_route`, is returned unchanged.
+ *
+ * @param {string} reqPath Path and query as sent upstream.
+ * @returns {string}
+ */
+export function toRestRoute( reqPath ) {
+	const q = reqPath.indexOf( '?' );
+	const pathname = q === -1 ? reqPath : reqPath.slice( 0, q );
+	const search = q === -1 ? '' : reqPath.slice( q + 1 );
+	const match = REST_PATH.exec( pathname );
+	if ( ! match || new URLSearchParams( search ).has( 'rest_route' ) ) {
+		return reqPath;
+	}
+	let route = match[ 2 ] || '/';
+	try {
+		route = decodeURIComponent( route );
+	} catch {
+		// A malformed escape is passed on as written; WordPress answers it as an unknown route.
+	}
+	const query = 'rest_route=' + encodeURIComponent( route );
+	return match[ 1 ] + '/?' + query + ( search === '' ? '' : '&' + search );
+}
+
 /**
  * Rewrites a Location pointing at one of `origins` onto the admin origin; anything else is returned as is.
  *

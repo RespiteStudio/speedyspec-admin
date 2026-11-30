@@ -157,6 +157,8 @@ export default {
 			href: ( path ) => adminHref( path ),
 			addNew: computed( () => ( typeof props.data?.addNew?.path === 'string' ? props.data.addNew : null ) ),
 			searchTitle: computed( () => ( typeof props.data?.searchTitle === 'string' && props.data.searchTitle !== '' ? props.data.searchTitle : null ) ),
+			// The subtitle as classic prints it, the term in <strong> (kses'd by WordPress), when given.
+			searchTitleMarkup: computed( () => ( typeof props.data?.searchTitleMarkup === 'string' && props.data.searchTitleMarkup !== '' ? props.data.searchTitleMarkup : null ) ),
 			slotContext: computed( () => ( { query: query.value } ) ),
 			rowClasses: ( item ) => list( item.classes ).filter( ( name ) => typeof name === 'string' ),
 			selectable: ( item ) => item.selectable === true,
@@ -169,7 +171,8 @@ export default {
 		<DieError v-else-if="refusal" :error="refusal" classes="wp-admin-sites-error" />
 		<div v-else class="wp-admin-sites">
 			<a v-if="addNew" :href="href( addNew.path )" class="page-title-action">{{ addNew.label }}</a>
-			<span v-if="searchTitle" class="subtitle">{{ searchTitle }}</span>
+			<span v-if="searchTitleMarkup" class="subtitle"><InlineMarkup :html="searchTitleMarkup" /></span>
+			<span v-else-if="searchTitle" class="subtitle">{{ searchTitle }}</span>
 			<hr class="wp-header-end">
 
 			<Contracted id="core/list-table-views" :views="data.views ?? []" :views-html="data.viewsHtml ?? null" :heading="headings.views ?? null" />

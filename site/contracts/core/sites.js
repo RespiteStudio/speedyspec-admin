@@ -4,7 +4,8 @@
  * `data` is the page's router data (wp_admin_get_sites_list()): the list's `query` (sent back as
  * `query` with a bulk action), the document `title`, the hidden `headings` (`views`,
  * `pagination`, `list`), the heading's Add Site (`addNew`: `{ label, path }`, or null), the search
- * subtitle (`searchTitle`, text, or null), the `message` of the classic `updated=` argument
+ * subtitle (`searchTitle`, text, or null; and `searchTitleMarkup`, the same subtitle with the term
+ * in `<strong>` as classic prints it, inline markup for kit/InlineMarkup, or null), the `message` of the classic `updated=` argument
  * (`{ type, markup }`, or null), the table (`columns`, `caption`, `classes`, `items`, `noItems`),
  * the `views` (and `viewsHtml` when plugins filtered them), `bulkActions`, `search`, `pagination`,
  * the plugins' table navigation (`extraNav`: `restrict`, `{ top, bottom, filter }`, and `after`,
@@ -40,7 +41,8 @@ const tableSlot = {
 
 export default {
 	id: 'core/sites',
-	version: '1.0.0',
+	// 1.1.0: `searchTitleMarkup`, the search subtitle with the term in `<strong>` (additive).
+	version: '1.1.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {

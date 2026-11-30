@@ -24,7 +24,9 @@
  *   role }`;
  * - `requests.bulk` with `{ action, users, query }` for a bulk action, `{ action: 'promote', role,
  *   users, query }` for either role change, and a row action's own request (Remove's
- *   `{ action: 'remove', users }`, Send password reset's `users/{id}/password-reset`).
+ *   `{ action: 'remove', users }`, Send password reset's
+ *   `users/{id}/password-reset?context=network`), each at the path WordPress gives, with its
+ *   `context=network`.
  *
  * It follows each answer (the tab with its message); Send password reset answers a `message`,
  * shown as a notice. A refused write answers the classic text. `page` is the router's page.
@@ -42,7 +44,8 @@ const tableSlot = {
 
 export default {
 	id: 'core/site-users',
-	version: '1.0.0',
+	// 1.1.0: Send password reset's route documented with its `context=network`.
+	version: '1.1.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {

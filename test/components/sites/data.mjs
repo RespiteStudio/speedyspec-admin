@@ -92,6 +92,7 @@ export const sitesData = ( over = {} ) => ( {
 	headings: { views: 'Filter items list', pagination: 'Sites list navigation', list: 'Sites list' },
 	addNew: { label: 'Add Site', path: 'network/site-new.php' },
 	searchTitle: null,
+	searchTitleMarkup: null,
 	message: null,
 	columns: [
 		column( 'cb', '' ),

@@ -61,6 +61,19 @@ test( 'page from data: the hidden headings of sites.php', async () => {
 	expect( wrapper.findAll( 'h2.screen-reader-text' ).map( ( h2 ) => h2.text() ) ).toEqual( [ 'Filter items list', 'Sites list navigation', 'Sites list' ] );
 } );
 
+test( 'search subtitle: the markup WordPress gives shows the term in <strong>, as classic prints it, and runs nothing', async () => {
+	const wrapper = await mountSites( sitesData( {
+		searchTitle: 'Search results for: <img src=x onerror="window.__ran=1">',
+		searchTitleMarkup: 'Search results for: <strong>&lt;img src=x onerror="window.__ran=1"&gt;</strong><img src=x onerror="window.__ran=1"><script>window.__ran=2</script>',
+		query: { s: 'x' },
+	} ) );
+	expect( wrapper.findAll( '.subtitle' ) ).toHaveLength( 1 );
+	expect( wrapper.find( '.subtitle strong' ).text() ).toBe( '<img src=x onerror="window.__ran=1">' );
+	expect( wrapper.find( '.subtitle' ).text() ).toBe( 'Search results for: <img src=x onerror="window.__ran=1">' );
+	expect( wrapper.findAll( '.subtitle img, .subtitle script' ) ).toHaveLength( 0 );
+	expect( window.__ran ).toBeUndefined();
+} );
+
 test( 'search subtitle: the text WordPress gives, as text; the search navigates to sites.php with it, without the classic action field', async () => {
 	const record = host();
 	const wrapper = await mountSites( sitesData( { searchTitle: 'Search results for: <b>x</b>', query: { s: '<b>x</b>' }, search: { shown: true, value: '<b>x</b>', label: 'Search Sites', inputId: 'site-search-input', keep: [ { name: 'orderby', value: 'blogname' } ] } } ), record );

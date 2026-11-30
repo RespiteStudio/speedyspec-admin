@@ -17,8 +17,8 @@ const text = ( value ) => ( value === null || value === undefined ? '' : String(
 /**
  * A row action's request as the shared helpers read it: WordPress describes Remove as
  * `{ method: 'POST', path: 'network/sites/{site}/users/bulk?context=network', body }` and Send
- * password reset as `{ method: 'POST', path: 'users/{id}/password-reset', body }`, under
- * `wp-admin/v1`. Pure.
+ * password reset as `{ method: 'POST', path: 'users/{id}/password-reset?context=network', body }`,
+ * under `wp-admin/v1`. Pure.
  *
  * @param {object|null} request The action's request.
  * @return {{route: string, method: string, body: object}|null} The request with its route, or null.

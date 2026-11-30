@@ -122,8 +122,9 @@ const NavExtra = {
  *   Edit are links the router opens.
  * - Either Change posts `requests.bulk` (`promote`) with the role of its own select.
  * - Apply checks as common.js does, then posts `requests.bulk` with the checked rows.
- * - Remove posts its own request; Send password reset posts `users/{id}/password-reset` and shows
- *   the message WordPress answers. In row actions plugins filtered, a core action does the same.
+ * - Remove posts its own request; Send password reset posts
+ *   `users/{id}/password-reset?context=network` (the path WordPress gives) and shows the message
+ *   WordPress answers. In row actions plugins filtered, a core action does the same.
  * - Add User posts `requests.add` with its form's fields.
  * - Screen Options give the frame the table's columns and the per page, saved for screen
  *   `site-users-network` in the network context.

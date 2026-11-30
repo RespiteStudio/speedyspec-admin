@@ -66,3 +66,12 @@ test( 'tabsOf: an address another scheme gives is no tab', () => {
 	expect( tabsOf( { tabs: [ { id: 'x', label: 'X', path: 'javascript:alert(1)', current: false, native: false }, { id: 'y', label: 'Y', path: 'network/y.php', current: true, native: false } ] }, where ) )
 		.toEqual( [ { id: 'y', label: 'Y', href: '/wp-admin/network/y.php', current: true, native: false } ] );
 } );
+
+test( 'a label WordPress decoded as classic\'s esc_html() shows it ("&", not "&amp;") is shown as that text', async () => {
+	const nav = navData( 'site-info' );
+	nav.tabs = [ ...nav.tabs, { id: 'detached-amp', label: 'Fixture & <tab> –', path: `network/site-info.php?detached-amp=1&id=${ ID }`, current: false, native: true } ];
+	const wrapper = await mountNav( nav );
+	const tab = wrapper.find( 'a#detached-amp' );
+	expect( tab.text() ).toBe( 'Fixture & <tab> –' );
+	expect( tab.element.innerHTML ).toBe( 'Fixture &amp; &lt;tab&gt; –' );
+} );

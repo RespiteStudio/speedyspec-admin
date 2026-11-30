@@ -314,11 +314,12 @@ test( 'a relative link in plugin output is resolved against the admin shown, and
  * the forward entries, go() moves and then fires popstate, as a browser does.
  */
 function stackEnv( initial = '/wp-admin/' ) {
-	const location = { origin: ORIGIN, pathname: '', search: '' };
+	const location = { origin: ORIGIN, pathname: '', search: '', hash: '' };
 	const show = ( url ) => {
 		const u = new URL( url, ORIGIN );
 		location.pathname = u.pathname;
 		location.search = u.search;
+		location.hash = u.hash;
 	};
 	const entries = [ { state: null, url: initial } ];
 	let at = 0;
@@ -914,6 +915,34 @@ test( 'setAddress: Back returns to the previous address (a navigation of its own
 	assert.equal( router.setAddress( '/wp-admin/plugins.php' ), false );
 	assert.equal( router.setAddress( 'https://elsewhere.test/wp-admin/themes.php?x=1' ), false );
 	assert.equal( router.currentUrl(), '/wp-admin/themes.php' );
+} );
+
+test( 'setAddress: with `hash`, an address that differs only by its hash writes an entry (none for the same hash); Back between them tells the page, with no router read', async () => {
+	const env = stackEnv( '/wp-admin/site-health.php?tab=debug' );
+	const api = fakeApi( { get: async ( route, params ) => manifestFor( params?.path ) } );
+	const router = createRouter( { api, history: env.history, location: env.location } );
+	env.listen( router );
+	await router.navigate( '/wp-admin/site-health.php?tab=debug' );
+	const page = router.state.page;
+	const told = [];
+	router.setAddressHandler( ( url ) => told.push( url ) );
+	const reads = api.log.length;
+
+	// Without `hash`, as before: the same path and query write nothing.
+	assert.equal( router.setAddress( '/wp-admin/site-health.php?tab=debug#health-check-section-wp-core' ), true );
+	assert.deepEqual( env.stack().urls, [ '/wp-admin/site-health.php?tab=debug' ] );
+
+	assert.equal( router.setAddress( '/wp-admin/site-health.php?tab=debug#health-check-section-wp-core', { hash: true } ), true );
+	assert.equal( router.setAddress( '/wp-admin/site-health.php?tab=debug#health-check-section-wp-core', { hash: true } ), true );
+	assert.deepEqual( env.stack(), { urls: [ '/wp-admin/site-health.php?tab=debug', '/wp-admin/site-health.php?tab=debug#health-check-section-wp-core' ], at: 1 } );
+	assert.equal( env.history.state.wpAdminIndex, 1 );
+
+	await env.traverse( -1 );
+	await new Promise( ( r ) => setImmediate( r ) );
+	assert.equal( env.location.hash, '' );
+	assert.deepEqual( told, [ '/wp-admin/site-health.php?tab=debug' ] );
+	assert.equal( api.log.length, reads, 'No router read.' );
+	assert.equal( router.state.page, page );
 } );
 
 test( 'setAddressHandler: Back and Forward between the entries setAddress() wrote for the page shown tell the page, with no router read and no leave question', async () => {

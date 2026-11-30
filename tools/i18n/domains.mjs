@@ -4,6 +4,7 @@
  * `default` is WordPress core's own domain. The screens converted from core (General, Media,
  * Writing, Reading, Discussion, Privacy and Permalink Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, and the Theme and Plugin File Editors so far) use core's source strings byte for byte under that domain, so
  * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Press This, Upload New Media, Compare Revisions and My Sites so far) use core's source strings byte for byte under that domain, so
+ * Writing, Reading, Discussion and Privacy Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, and Site Health so far) use core's source strings byte for byte under that domain, so
  * that the language packs WordPress already has apply to them. Everything else the admin
  * site owns is `wp-admin-site`. A converted core page is added to this list (one place)
  * when it is converted. So are the shared parts converted from core's screen chrome (Screen
@@ -119,6 +120,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/revisions/',
 	// My Sites (my-sites.php, choose_primary_blog()).
 	'site/components/core/my-sites.js',
+	// Site Health (site-health.php, its tmpl-health-check-issue template, site-health.js).
+	'site/components/core/site-health.js',
+	'site/components/core/site-health/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

@@ -426,4 +426,31 @@ describe( 'changes', () => {
 		await settle();
 		expect( [ afterSave, shownItems( wrapper ).map( ( [ id ] ) => id ).includes( 72 ), record.dirty.at( -1 ) ] ).toEqual( [ false, true, true ] );
 	} );
+
+	test( 'an add answered after another menu was opened does not mark that menu changed', async () => {
+		const { ref, nextTick } = await import( 'vue' );
+		let answerAdd = () => {};
+		api.respondWith( ( method, route ) => {
+			if ( route === ITEMS_ROUTE ) {
+				return new Promise( ( resolve ) => {
+					answerAdd = () => resolve( { items: [ pageItem( 72, 8, { title: 'Eight', label: 'Eight', pending: true } ) ] } );
+				} );
+			}
+			return Promise.resolve( {} );
+		} );
+		const data = ref( withBoxes() );
+		const record = ( await import( './data.mjs' ) ).host();
+		const wrapper = await mountMenus( data, record );
+		await checks( wrapper, '#pagechecklist-most-recent' )[ 1 ].setValue( true );
+		await wrapper.find( '#submit-posttype-page' ).trigger( 'click' );
+		await settle();
+		// Another menu is opened (a read) while the add is on its way.
+		data.value = withBoxes( { selection: { ...menusData().selection, menuId: 6 }, menu: editor( { id: 6, name: 'Footer links', items: [] } ) } );
+		await nextTick();
+		await settle();
+		const afterSwitch = record.dirty.at( -1 );
+		answerAdd();
+		await settle();
+		expect( [ afterSwitch, record.dirty.at( -1 ) ] ).toEqual( [ false, false ] );
+	} );
 } );

@@ -69,9 +69,11 @@ export function widgetEntry( raw, extra = {} ) {
  * - Clear Inactive Widgets: `POST widgets/clear-inactive`, no question asked, as classic.
  * - While a widget has unsaved changes (widgets/dirty.js), leaving asks classic's question.
  *
- * Add, delete, the layout and Clear Inactive Widgets go through one queue, one write at a time.
- * Each reads what it sends when it is sent: a layout names a widget added before it, and an add
- * takes its place from the layout stored, or put back, before it.
+ * Every write (add, Save, delete, the layout, Clear Inactive Widgets) goes through one queue, one
+ * at a time. A Save sends the fields of its click; the others read what they send when it is sent:
+ * a layout names the widgets added before it and leaves out the adds still waiting, an add takes
+ * its place from the layout stored, or put back, before it, and a delete names the sidebar
+ * WordPress holds the widget in.
  *
  * The sidebars open and close in the page only. Failures are said in a page notice.
  * The page's root carries `js`, as admin-header.php turns the body's `no-js` into `js`: the
@@ -101,7 +103,7 @@ export default {
 		// The layout WordPress has stored, as far as the page knows: the data's, then each write's
 		// that succeeded. A failed layout write puts the page back to it.
 		let confirmed = {};
-		// Every write but a widget's Save, one at a time; the adds not yet answered.
+		// Every write, one at a time; the adds not yet answered.
 		let writeQueue = Promise.resolve();
 		const pendingAdds = new Set();
 		function enqueue( task ) {
@@ -319,12 +321,17 @@ export default {
 						recountInactive();
 					}
 				} catch ( error ) {
+					const shownIn = sidebarOf( layout.value, id );
 					layout.value = remove( layout.value, id );
 					delete widgets[ id ];
 					dirty.clear( id );
 					if ( ! multi ) {
 						template.hidden = false;
 					}
+					if ( shownIn !== null ) {
+						dropEmptiedOrphan( shownIn );
+					}
+					recountInactive();
 					await failed( error, 'The widget could not be added:' );
 				} finally {
 					pendingAdds.delete( id );
@@ -338,28 +345,32 @@ export default {
 			if ( entry.savable === false || entry.busy || ( typeof form?.checkValidity === 'function' && ! form.checkValidity() ) ) {
 				return;
 			}
+			// The fields of the click, as classic serializes them; the request waits its turn
+			// (a save rewrites every instance of its ID base).
 			const fields = serializeForm( form );
 			entry.busy = true;
-			try {
-				const answer = await api.post( ROUTE + '/' + encodeURIComponent( entry.id ), { fields } );
-				const fresh = isObject( answer?.widget ) ? answer.widget : null;
-				if ( fresh && typeof fresh.formHtml === 'string' && fresh.formHtml.length > 2 ) {
-					entry.formHtml = fresh.formHtml;
-					entry.title = typeof fresh.title === 'string' ? fresh.title : '';
-					entry.initialized = true;
-					entry.dirty = false;
-					entry.announce = 'widget-updated';
-					entry.fills++;
-					dirty.clear( entry.id );
-					if ( sidebarOf( layout.value, entry.id ) === INACTIVE ) {
-						recountInactive();
+			return enqueue( async () => {
+				try {
+					const answer = await api.post( ROUTE + '/' + encodeURIComponent( entry.id ), { fields } );
+					const fresh = isObject( answer?.widget ) ? answer.widget : null;
+					if ( fresh && typeof fresh.formHtml === 'string' && fresh.formHtml.length > 2 ) {
+						entry.formHtml = fresh.formHtml;
+						entry.title = typeof fresh.title === 'string' ? fresh.title : '';
+						entry.initialized = true;
+						entry.dirty = false;
+						entry.announce = 'widget-updated';
+						entry.fills++;
+						dirty.clear( entry.id );
+						if ( sidebarOf( layout.value, entry.id ) === INACTIVE ) {
+							recountInactive();
+						}
 					}
+				} catch ( error ) {
+					await failed( error, 'The widget could not be saved:' );
+				} finally {
+					entry.busy = false;
 				}
-			} catch ( error ) {
-				await failed( error, 'The widget could not be saved:' );
-			} finally {
-				entry.busy = false;
-			}
+			} );
 		}
 
 		async function deleteWidget( entry ) {
@@ -368,8 +379,9 @@ export default {
 			}
 			entry.busy = true;
 			return enqueue( async () => {
-				// The sidebar that holds it when the delete is sent.
-				const sidebarId = sidebarOf( layout.value, entry.id );
+				// The sidebar WordPress holds it in when the delete is sent (a move queued after the
+				// delete is shown already, but not stored).
+				const sidebarId = sidebarOf( confirmed, entry.id ) ?? sidebarOf( layout.value, entry.id );
 				try {
 					if ( sidebarId === null ) {
 						return;
@@ -426,7 +438,12 @@ export default {
 		function saveLayout( sidebarId ) {
 			const mine = ++layoutWrites;
 			return enqueue( async () => {
-				const sent = layout.value;
+				// Not the adds still waiting: WordPress has not stored them, and each places
+				// itself when it is sent.
+				let sent = layout.value;
+				for ( const id of pendingAdds ) {
+					sent = remove( sent, id );
+				}
 				const body = layoutBody( sent );
 				busySidebar.value = sidebarId;
 				try {

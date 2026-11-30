@@ -437,6 +437,124 @@ test( 'drag: a delete and Clear Inactive Widgets wait for a pending layout write
 	] );
 } );
 
+/**
+ * A server that answers in the order the page sends, one release at a time: a layout naming a
+ * widget it has not stored is refused, as `widget_unknown`.
+ */
+function queuedServer( known ) {
+	const waiting = [];
+	api.respondWith( ( method, route, payload ) => new Promise( ( resolve, reject ) => waiting.push( () => {
+		if ( route === 'wp-admin/v1/widgets/layout' ) {
+			const named = Object.values( payload.sidebars ).flat();
+			if ( named.some( ( id ) => ! known.has( id ) ) ) {
+				reject( apiError( 'An error has occurred. Please reload the page and try again.', 400, 'widget_unknown' ) );
+				return;
+			}
+			resolve( { sidebars: {} } );
+			return;
+		}
+		if ( route === 'wp-admin/v1/widgets' && method === 'POST' ) {
+			known.add( payload.idBase + '-' + payload.number );
+			resolve( { widget: sidebarWidget( payload.idBase, payload.number ), sidebars: {} } );
+			return;
+		}
+		if ( method === 'DELETE' ) {
+			resolve( { deleted: route.split( '/' ).pop().split( '?' )[ 0 ], available: null } );
+			return;
+		}
+		resolve( { widget: sidebarWidget( route.split( '/' ).pop().split( '-' )[ 0 ], Number( route.split( '-' ).pop() ) ) } );
+	} ) ) );
+	return async () => {
+		waiting.shift()?.();
+		await settle();
+	};
+}
+
+test( 'drag: a layout queued before an add does not name the new widget; the move is kept and the widget added', async () => {
+	boxes( BOXES );
+	const release = queuedServer( new Set( [ 'search-2', 'text-2', 'text-3' ] ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( widgetOf( wrapper, 'text-3' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 350, 10 ], [ 400, 10 ] ] );
+	await release();
+	await release();
+	await release();
+	expect( [
+		api.calls.map( ( call ) => call.method + ' ' + call.route ),
+		api.calls[ 1 ].payload.sidebars,
+		[ api.calls[ 2 ].payload.sidebar, api.calls[ 2 ].payload.position ],
+		wrapper.record.notices.map( ( notice ) => notice.message ),
+		shownIn( wrapper, 'sidebar-1' ),
+		shownIn( wrapper, 'wp_inactive_widgets' ),
+	] ).toEqual( [
+		[ 'POST wp-admin/v1/widgets/layout', 'POST wp-admin/v1/widgets/layout', 'POST wp-admin/v1/widgets' ],
+		{ wp_inactive_widgets: [], 'sidebar-1': [ 'text-2', 'search-2', 'text-3' ] },
+		[ 'sidebar-1', 0 ],
+		[],
+		[ 'text-4', 'text-2', 'search-2', 'text-3' ],
+		[],
+	] );
+} );
+
+test( 'drag: a delete queued behind a layout names the sidebar WordPress holds it in, not a move queued after it', async () => {
+	boxes( BOXES );
+	const release = queuedServer( new Set( [ 'search-2', 'text-2', 'text-3' ] ) );
+	const wrapper = await mountWidgets();
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await widgetOf( wrapper, 'text-2' ).find( '.widget-control-remove' ).trigger( 'click' );
+	await dragTo( titleOf( widgetOf( wrapper, 'text-2' ) ), [ [ 100, 450 ] ] );
+	await release();
+	await release();
+	await release();
+	expect( [ api.calls.map( ( call ) => call.method + ' ' + call.route ), api.calls[ 2 ]?.payload.sidebars, shownIn( wrapper, 'sidebar-1' ), shownIn( wrapper, 'wp_inactive_widgets' ) ] ).toEqual( [
+		[ 'POST wp-admin/v1/widgets/layout', 'DELETE wp-admin/v1/widgets/text-2?sidebar=sidebar-1', 'POST wp-admin/v1/widgets/layout' ],
+		{ wp_inactive_widgets: [ 'text-3' ], 'sidebar-1': [ 'search-2' ] },
+		[ 'search-2' ],
+		[ 'text-3' ],
+	] );
+} );
+
+test( 'drag: a refused add into Inactive Widgets recounts Clear Inactive Widgets', async () => {
+	boxes( BOXES );
+	const answers = [];
+	api.respondWith( () => new Promise( ( resolve, reject ) => answers.push( { resolve, reject } ) ) );
+	const wrapper = await mountWidgets( widgetsData( { clearInactive: { ...widgetsData().clearInactive, enabled: false }, sidebars: [ sidebar( 'wp_inactive_widgets' ), widgetsData().sidebars[ 1 ] ] } ) );
+	await dragTo( titleOf( widgetOf( wrapper, 'search-2' ) ), [ [ 400, 140 ] ] );
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 100, 450 ], [ 100, 460 ] ] );
+	answers[ 0 ].resolve( { sidebars: {} } );
+	await settle();
+	const afterLayout = wrapper.find( '#inactive-widgets-control-remove' ).element.disabled;
+	answers[ 1 ].reject( apiError( 'Refused.', 400 ) );
+	await settle();
+	expect( [ afterLayout, shownIn( wrapper, 'wp_inactive_widgets' ), wrapper.find( '#inactive-widgets-control-remove' ).element.disabled ] ).toEqual( [ false, [], true ] );
+} );
+
+test( 'drag: a widget\'s Save and an add of the same ID base go one at a time; the Save posts the fields of the click', async () => {
+	boxes( BOXES );
+	const release = queuedServer( new Set( [ 'search-2', 'text-2', 'text-3' ] ) );
+	const wrapper = await mountWidgets();
+	const widget = widgetOf( wrapper, 'text-2' );
+	await widget.find( '.widget-top' ).trigger( 'click' );
+	const save = widget.find( '.widget-control-save' );
+	save.element.disabled = false;
+	await save.trigger( 'click' );
+	await settle();
+	const busyWhileSaving = widget.find( '.widget-control-actions .spinner' ).classes( 'is-active' );
+	await dragTo( titleOf( availableOf( wrapper, 'text' ) ), [ [ 350, 250 ], [ 400, 250 ] ] );
+	const sentBeforeSaveAnswer = api.calls.map( ( call ) => call.method + ' ' + call.route );
+	await release();
+	const sentAfterSaveAnswer = api.calls.map( ( call ) => call.method + ' ' + call.route );
+	await release();
+	expect( [ busyWhileSaving, sentBeforeSaveAnswer, sentAfterSaveAnswer, api.calls[ 0 ].payload.fields.length > 0, shownIn( wrapper, 'sidebar-1' ) ] ).toEqual( [
+		true,
+		[ 'POST wp-admin/v1/widgets/text-2' ],
+		[ 'POST wp-admin/v1/widgets/text-2', 'POST wp-admin/v1/widgets' ],
+		true,
+		[ 'search-2', 'text-2', 'text-4' ],
+	] );
+} );
+
 test( 'drag: the document selects no text and pans nothing while a drag is under way', async () => {
 	boxes( BOXES );
 	const wrapper = await mountWidgets();

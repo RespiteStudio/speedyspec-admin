@@ -205,7 +205,7 @@ export default {
 				}
 			} else if ( answer.activate?.allowed === true && routeOf( labels.activate?.request ) !== '' && text( answer.plugin ) !== '' ) {
 				const request = labels.activate.request;
-				actions.push( { key: 'activate_plugin', label: text( labels.activate.label ), request: { ...request, body: { ...body( request ), plugin: answer.plugin } } } );
+				actions.push( { key: text( labels.activate.key ) || 'activate_plugin', label: text( labels.activate.label ), request: { ...request, body: { ...body( request ), plugin: answer.plugin } } } );
 			}
 			return actions;
 		} );

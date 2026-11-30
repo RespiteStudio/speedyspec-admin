@@ -48,6 +48,19 @@ test( 'install-plugin: Activate Plugin posts the activation of the installed fil
 	expect( wrapper.record.followed ).toEqual( [ { redirect: 'plugins.php?activate=true', location: null } ] );
 } );
 
+test( 'install-plugin: on a network the label WordPress gives, Network Activate, posts the same activation', async () => {
+	api.respondWith( async ( method, route ) => ( route.endsWith( 'plugins/install' )
+		? { slug: 'e2e-test-plugin', pluginName: 'E2E Test Plugin', plugin: E2E_FILE, activate: { allowed: true, reason: null } }
+		: { redirect: 'network/plugins.php?activate=true', location: null } ) );
+	const data = installPluginData();
+	data.labels.install.activate = { ...data.labels.install.activate, key: 'network_activate', label: 'Network Activate' };
+	const wrapper = await mountUpdatePackage( data );
+	expect( lines( page( wrapper ) ) ).toEqual( [ 'Plugin installed successfully.', 'Network Activate', 'Go to Plugin Installer' ] );
+	await linkNamed( wrapper, 'Network Activate' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.at( -1 ) ).toEqual( { method: 'POST', route: 'wp-admin/v1/plugins/activate', payload: { screen: 'plugins', plugin: E2E_FILE } } );
+} );
+
 test( 'install-plugin: no Activate Plugin when the answer offers none; a failure shows its message and the actions', async () => {
 	api.respondWith( async () => ( { slug: 'e2e-test-plugin', pluginName: 'E2E Test Plugin', plugin: E2E_FILE, activate: null } ) );
 	let wrapper = await mountUpdatePackage( installPluginData() );
@@ -128,7 +141,7 @@ test( 'fatal: a reactivation that fatally fails shows update.php\'s failure text
 	expect( lines( page( wrapper ) ) ).toEqual( [ 'Plugin failed to reactivate due to a fatal error.' ] );
 	const frame = page( wrapper ).find( 'iframe' );
 	expect( frame.attributes( 'sandbox' ) ).toBe( '' );
-	expect( frame.attributes( 'title' ) ).toBe( 'Plugin error output' );
+	expect( frame.attributes( 'title' ) ).toBe( 'Plugin Reactivation' );
 	expect( frame.attributes( 'src' ) ).toBe( '/wp-admin/plugins.php?action=error_scrape&plugin=a%2Fa.php&_wpnonce=abc' );
 	expect( wrapper.record.followed ).toEqual( [] );
 } );

@@ -10,8 +10,9 @@
  * nonce is the action's own), `expired` (`{ markup }`, the expired-link text, when not
  * confirmed), `refusal` (`{ markup }`, when the item cannot be read), `jobs` (`{ key, name,
  * request }`, a plugin update's with `slug`; a request `{ method, path, body }`), `labels` (`run`:
- * the bulk skin's strings; `install`: `success`, `activate` and the theme's `preview`;
- * `reactivate`: `success` and `failure`), `completeActions` and `failedActions` (`{ key, label,
+ * the bulk skin's strings; `install`: `success`, `activate` (a plugin's `key`, `label` and
+ * `request`: Activate Plugin, or Network Activate on a network) and the theme's `preview`;
+ * `reactivate`: `success`, `failure` and `frameTitle`, the error output frame's title), `completeActions` and `failedActions` (`{ key, label,
  * path, url }`) and `autoStart`; or `{ failed: true }` when the page could not be prepared.
  *
  * WordPress decides the title, the items, whether the link is confirmed, the expired-link and

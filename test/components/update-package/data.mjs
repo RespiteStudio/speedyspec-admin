@@ -66,13 +66,13 @@ export const upgradePluginData = ( over = {} ) => actionData( 'upgrade-plugin', 
 
 /** `activate-plugin`. */
 export const reactivateData = ( over = {} ) => actionData( 'activate-plugin', 'plugin', 'reactivate', 'Plugin Reactivation', [ job( E2E_FILE, 'E2E Test Plugin', 'plugins/reactivate', { plugin: E2E_FILE } ) ], {
-	labels: { ...BASE.labels, reactivate: { success: 'Plugin reactivated successfully.', failure: 'Plugin failed to reactivate due to a fatal error.', frameTitle: 'Plugin error output' } },
+	labels: { ...BASE.labels, reactivate: { success: 'Plugin reactivated successfully.', failure: 'Plugin failed to reactivate due to a fatal error.', frameTitle: 'Plugin Reactivation' } },
 	...over,
 } );
 
 /** `install-plugin`. */
 export const installPluginData = ( over = {} ) => actionData( 'install-plugin', 'plugin', 'install', 'Installing Plugin: E2E Test Plugin 1.0', [ job( 'e2e-test-plugin', 'E2E Test Plugin', 'plugins/install', { slug: 'e2e-test-plugin', screen: 'plugin-install' } ) ], {
-	labels: { ...BASE.labels, install: { success: 'Plugin installed successfully.', activate: { label: 'Activate Plugin', request: { method: 'POST', path: 'plugins/activate', body: { screen: 'plugins' } } } } },
+	labels: { ...BASE.labels, install: { success: 'Plugin installed successfully.', activate: { key: 'activate_plugin', label: 'Activate Plugin', request: { method: 'POST', path: 'plugins/activate', body: { screen: 'plugins' } } } } },
 	completeActions: [ link( 'plugins_page', 'Go to Plugin Installer', 'plugin-install.php' ) ],
 	failedActions: [ link( 'plugins_page', 'Go to Plugin Installer', 'plugin-install.php' ) ],
 	...over,

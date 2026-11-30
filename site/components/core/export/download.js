@@ -1,5 +1,4 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { __ } from '../../../runtime/text.js';
 import { brokenText } from '../list-table-parts/page-chrome.js';
 
 /*
@@ -48,8 +47,8 @@ function atLogin( frame ) {
  * @param {import('vue').Ref<HTMLIFrameElement|null>} iframe The frame.
  * @param {object} [options]
  * @param {(message: string) => void} [options.onFailure] Called with what a page the frame loaded
- *        says (text): its die text, the generic failure for a page it cannot read, or that the
- *        session expired for the login screen.
+ *        says (text): its die text, or the generic failure for a page it cannot read and for the
+ *        login screen (an expired session).
  * @return {{frameKey: import('vue').Ref<number>}} The frame's key, changed after each failure.
  */
 export function useExportDownload( iframe, { onFailure = () => {} } = {} ) {
@@ -72,7 +71,8 @@ export function useExportDownload( iframe, { onFailure = () => {} } = {} ) {
 		}
 		const expired = atLogin( frame );
 		frameKey.value++;
-		onFailure( expired ? __( 'Your session has expired. Please log in to continue where you left off.', 'default' ) : text ?? brokenText() );
+		// The login screen's labels and links are not a message: the generic failure, as for a page it cannot read.
+		onFailure( expired ? brokenText() : text ?? brokenText() );
 	}
 
 	// The frame comes and goes with the form (a failed read shows neither) and with its key.

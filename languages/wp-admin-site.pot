@@ -186,7 +186,7 @@ msgstr ""
 msgid "The Authorize Application request could not be loaded."
 msgstr ""
 
-#: site/components/core/export.js:109
+#: site/components/core/export.js:116
 msgid "The Export page could not be loaded."
 msgstr ""
 
@@ -206,7 +206,7 @@ msgstr ""
 msgid "The file editor could not be loaded."
 msgstr ""
 
-#: site/components/core/import.js:291
+#: site/components/core/import.js:296
 msgid "The importers could not be loaded."
 msgstr ""
 
@@ -222,7 +222,7 @@ msgstr ""
 msgid "The media files could not be loaded."
 msgstr ""
 
-#: site/components/core/privacy-requests.js:198
+#: site/components/core/privacy-requests.js:210
 msgid "The personal data requests could not be loaded."
 msgstr ""
 

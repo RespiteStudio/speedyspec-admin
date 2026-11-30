@@ -4,7 +4,7 @@
 // wp_die() page: its `#error-page` text is said in the page's error notice (usePageActions()
 // say(): spoken, and the notice takes the focus), and the frame is replaced by a fresh one on its
 // initial about:blank, so that no download, the first or a later one, adds a history entry. An
-// expired session (the frame sent to wp-login.php) says that the session expired, never the login
+// expired session (the frame sent to wp-login.php) says the generic failure, never the login
 // form's text.
 import { afterEach, beforeEach, expect, test } from '@jest/globals';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
@@ -119,16 +119,16 @@ test( 'error page as text: a document the page cannot read says the generic fail
 	expect( [ said( wrapper ), calls ] ).toEqual( [ [ [ 'error', 'An error occurred while processing your request. Please try again later.', 'page' ] ], [] ] );
 } );
 
-test( 'an expired session: the login screen in the frame says the session expired, never the login form\'s text', async () => {
+test( 'an expired session: the login screen in the frame says the generic failure, never the login form\'s text', async () => {
 	const wrapper = await mountExport();
 	await loadFrame( wrapper, LOGIN_PAGE, '/wp-login.php' );
-	expect( said( wrapper ) ).toEqual( [ [ 'error', 'Your session has expired. Please log in to continue where you left off.', 'page' ] ] );
+	expect( said( wrapper ) ).toEqual( [ [ 'error', 'An error occurred while processing your request. Please try again later.', 'page' ] ] );
 } );
 
 test( 'an expired session: a site\'s own login screen (a subdirectory site) is one too', async () => {
 	const wrapper = await mountExport();
 	await loadFrame( wrapper, LOGIN_PAGE, '/blog/wp-login.php' );
-	expect( said( wrapper ).map( ( [ , message ] ) => message ) ).toEqual( [ 'Your session has expired. Please log in to continue where you left off.' ] );
+	expect( said( wrapper ).map( ( [ , message ] ) => message ) ).toEqual( [ 'An error occurred while processing your request. Please try again later.' ] );
 } );
 
 test( 'error page as text: a new download withdraws the notice', async () => {

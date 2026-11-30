@@ -116,6 +116,188 @@ export const updateCoreData = ( over = {} ) => ( {
 	...over,
 } );
 
+// The plugin, theme and translation sections (wp_admin_update_core_plugins_section(),
+// wp_admin_update_core_themes_section(), wp_admin_update_core_translations_section()) and the labels of
+// their runs (_wp_admin_update_core_labels()).
+
+export const E2E_FILE = 'e2e-test-plugin/e2e-test-plugin.php';
+const md5ish = ( value ) => 'checkbox_' + value.replace( /[^a-z0-9]/gi, '' );
+
+/** A plugin row. `over` replaces any of its keys. */
+export const pluginRow = ( file = E2E_FILE, over = {} ) => {
+	const slug = file.split( '/' )[ 0 ].replace( /\.php$/, '' );
+	const name = over.name ?? 'E2E Test Plugin';
+	return {
+		file,
+		name,
+		icon: null,
+		markup: 'You have version 1.0 installed. Update to 2.0.',
+		details: { slug, section: 'changelog', label: 'View version 2.0 details.', ariaLabel: `View ${ name } version 2.0 details` },
+		lines: [ 'Compatibility with WordPress 7.2: Yes (according to its author)' ],
+		autoUpdate: false,
+		checkbox: true,
+		checkboxId: md5ish( file ),
+		selectLabel: 'Select ' + name,
+		request: request( 'plugins/update', { plugin: file, screen: 'update-core' } ),
+		...over,
+	};
+};
+
+/** The Plugins section; `items` null gives the empty section. */
+export const pluginsSection = ( items = [ pluginRow() ], over = {} ) => ( {
+	title: 'Plugins',
+	count: items.length > 0 ? String( items.length ) : null,
+	intro: items.length > 0 ? 'The following plugins have new versions available. Check the ones you want to update and then click &#8220;Update Plugins&#8221;.' : null,
+	submit: 'Update Plugins',
+	selectAll: 'Select All',
+	empty: items.length > 0 ? null : 'Your plugins are all up to date.',
+	autoUpdateNotice: null,
+	items,
+	...over,
+} );
+
+/** A theme row. */
+export const themeRow = ( stylesheet = 'e2e-test-theme', over = {} ) => {
+	const name = over.name ?? 'E2E Test Theme';
+	return {
+		stylesheet,
+		name,
+		screenshot: `http://localhost:8911/wp-content/themes/${ stylesheet }/screenshot.png?ver=1.0`,
+		markup: 'You have version 1.0 installed. Update to 2.0.',
+		lines: [],
+		autoUpdate: false,
+		checkbox: true,
+		checkboxId: md5ish( name ),
+		selectLabel: 'Select ' + name,
+		// As 3h, the theme routes are under `route`.
+		request: { method: 'POST', route: 'themes/update', body: { stylesheet, screen: 'update-core' } },
+		...over,
+	};
+};
+
+export const CHILD_NOTE = '<strong>Please Note:</strong> Any customizations you have made to theme files will be lost. Please consider using <a href="https://developer.wordpress.org/themes/advanced-topics/child-themes/">child themes</a> for modifications.';
+
+/** The Themes section. */
+export const themesSection = ( items = [ themeRow() ], over = {} ) => ( {
+	title: 'Themes',
+	count: items.length > 0 ? String( items.length ) : null,
+	intro: items.length > 0 ? 'The following themes have new versions available. Check the ones you want to update and then click &#8220;Update Themes&#8221;.' : null,
+	childNote: items.length > 0 ? CHILD_NOTE : null,
+	submit: 'Update Themes',
+	selectAll: 'Select All',
+	empty: items.length > 0 ? null : 'Your themes are all up to date.',
+	autoUpdateNotice: null,
+	items,
+	...over,
+} );
+
+/** A translation row, as the `translation_updates=update` mode gives them. */
+export const translationRow = ( locale = 'de_DE', over = {} ) => {
+	const language = { de_DE: 'Deutsch', fr_FR: 'Français' }[ locale ] ?? locale;
+	const id = 'plugin|detached-admin-fixture|' + locale;
+	return {
+		id,
+		name: 'Detached Admin Fixture',
+		language,
+		markup: `${ language } translation is available for version 1.0.`,
+		checked: true,
+		deferred: false,
+		checkboxId: md5ish( id ),
+		selectLabel: `Select the translation update for Detached Admin Fixture in ${ language }`,
+		...over,
+	};
+};
+
+export const TRANSLATIONS_INTRO = [
+	'The following translation updates are available. Leave any translation updates unchecked if you want to install them later, then click &#8220;Update Translations&#8221;.',
+	'Translation updates you leave unchecked will remain available until you select them.',
+];
+
+/** The Translations section. */
+export const translationsSection = ( items = [ translationRow( 'de_DE' ), translationRow( 'fr_FR' ) ], over = {} ) => ( {
+	title: 'Translations',
+	count: items.length > 0 ? String( items.length ) : null,
+	intro: items.length > 0 ? TRANSLATIONS_INTRO : [],
+	submit: 'Update Translations',
+	selectAll: 'Select All',
+	empty: items.length > 0 ? null : 'Your translations are all up to date.',
+	items,
+	request: request( 'updates/translations', { screen: 'update-core' } ),
+	...over,
+} );
+
+const BULK = {
+	skin_upgrade_start: 'The update process is starting. This process may take a while on some hosts, so please be patient.',
+	skin_update_failed_error: 'An error occurred while updating %1$s: %2$s',
+	skin_update_failed: 'The update of %s failed.',
+	skin_update_successful: '%s updated successfully.',
+	skin_upgrade_end: 'All updates have been completed.',
+	moreDetails: 'More details.',
+};
+
+/** The labels of the page, as _wp_admin_update_core_labels() gives them for an administrator. */
+export const labels = () => ( {
+	noneSelected: { plugins: 'Please select one or more plugins to update.', themes: 'Please select one or more themes to update.' },
+	run: {
+		plugins: { ...BULK, skin_before_update_header: 'Updating Plugin %1$s (%2$d/%3$d)' },
+		themes: { ...BULK, skin_before_update_header: 'Updating Theme %1$s (%2$d/%3$d)' },
+		translations: {
+			starting_upgrade: 'Some of your translations need updating. Sit tight for a few more seconds while they are updated as well.',
+			up_to_date: 'Your translations are all up to date.',
+			process_failed: 'Translation update failed.',
+			process_success: 'Translation updated successfully.',
+			skin_before_update_header: 'Updating translations for %1$s (%2$s)&#8230;',
+		},
+	},
+	completeActions: {
+		plugins: [ { label: 'Go to Plugins page', path: 'plugins.php', url: null }, { label: 'Go to WordPress Updates page', path: 'update-core.php', url: null } ],
+		themes: [ { label: 'Go to Themes page', path: 'themes.php', url: null }, { label: 'Go to WordPress Updates page', path: 'update-core.php', url: null } ],
+		translations: [ { label: 'Go to WordPress Updates page', path: 'update-core.php', url: null } ],
+	},
+} );
+
+/** The menu counts of an answer (_wp_admin_update_core_counts()). */
+export const menuCounts = ( total = 0, plugins = 0, themes = 0 ) => ( { 'update-core.php': total, 'plugins.php': plugins, 'themes.php': themes } );
+
+/** The answer of `plugins/update` for the `update-core` screen. */
+export const pluginAnswer = ( file = E2E_FILE, over = {} ) => ( {
+	plugin: file,
+	slug: file.split( '/' )[ 0 ].replace( /\.php$/, '' ),
+	pluginName: 'E2E Test Plugin',
+	oldVersion: 'Version 1.0',
+	newVersion: 'Version 2.0',
+	log: [ 'Downloading update from <span class="code pre">detached-fixture://e2e-test-plugin-2.0</span>&#8230;', 'Plugin updated successfully.' ],
+	section: pluginsSection( [] ),
+	counts: { plugins: 0, themes: 0, wordpress: 0, translations: 0, total: 0 },
+	menuCounts: menuCounts(),
+	completeActions: labels().completeActions.plugins,
+	...over,
+} );
+
+/** The answer of `themes/update` for the `update-core` screen. */
+export const themeAnswer = ( stylesheet = 'e2e-test-theme', over = {} ) => ( {
+	slug: stylesheet,
+	themeName: 'E2E Test Theme',
+	oldVersion: '1.0',
+	newVersion: '2.0',
+	log: [ 'Downloading update from <span class="code pre">detached-fixture://e2e-test-theme-2.0</span>&#8230;', 'Theme updated successfully.' ],
+	section: themesSection( [] ),
+	counts: { plugins: 0, themes: 0, wordpress: 0, translations: 0, total: 0 },
+	menuCounts: menuCounts(),
+	completeActions: labels().completeActions.themes,
+	...over,
+} );
+
+/** The answer of `updates/translations` after a run. */
+export const translationsAnswer = ( over = {} ) => ( {
+	log: [ 'Downloading translation from <span class="code pre">detached-fixture://detached-admin-fixture-de_DE</span>&#8230;', 'Translation updated successfully.' ],
+	results: [ { id: 'plugin|detached-admin-fixture|de_DE', title: 'Updating translations for Detached Admin Fixture (de_DE)&#8230;', updated: true } ],
+	section: null,
+	counts: { plugins: 0, themes: 0, wordpress: 0, translations: 0, total: 0 },
+	menuCounts: menuCounts(),
+	...over,
+} );
+
 /** The answer of a dismissal and of the switch: where classic redirects (U5). */
 export const target = ( redirect = 'update-core.php' ) => ( { redirect, location: null } );
 
@@ -131,7 +313,7 @@ export const successAnswer = ( over = {} ) => ( {
 	...over,
 } );
 
-export const loadContracts = () => fillContracts( [ 'update-core', 'filesystem-credentials' ] );
+export const loadContracts = () => fillContracts( [ 'update-core', 'filesystem-credentials', 'plugin-information' ] );
 
 /** A host that records what the page gives it: notices, speech, the router's targets, the frame's titles, the leave warnings. */
 export function host( location = { origin: 'http://localhost', pathname: '/wp-admin/update-core.php', search: '' } ) {

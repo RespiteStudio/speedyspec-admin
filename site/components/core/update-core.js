@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import api from '@wp-admin/api';
 import Contracted from '../../runtime/Contracted.js';
 import { __ } from '../../runtime/text.js';
@@ -6,13 +6,15 @@ import InlineMarkup from '../../kit/InlineMarkup.js';
 import LegacyHtml from '../../kit/LegacyHtml.js';
 import { adminHref } from './dashboard-parts/links.js';
 import { brokenText, failureText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
-import { usePackageQueue } from './package-parts/runner.js';
 import { useCredentials } from './package-parts/credentials.js';
 import { useLeaveWarning } from './package-parts/leave-warning.js';
-import { ROUTE } from './package-parts/page-actions.js';
+import { ROUTE, usePackagePage } from './package-parts/page-actions.js';
 import LastChecked from './update-core/last-checked.js';
 import AutoUpdates from './update-core/auto-updates.js';
 import CoreSection from './update-core/core-section.js';
+import PackagesSection from './update-core/packages-section.js';
+import TranslationsSection from './update-core/translations-section.js';
+import { useSectionRun, useUpdatesQueue } from './update-core/run.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [];
@@ -24,6 +26,11 @@ const body = ( request ) => ( request?.body && typeof request.body === 'object' 
 const hasRequest = ( request ) => Boolean( request && typeof request.path === 'string' && request.path !== '' );
 // The one job of a core update in the package queue.
 const CORE_JOB = 'core';
+// The classic notice types (wp_admin_notice()); any other shows as a success.
+const NOTICE_TYPES = [ 'error', 'warning', 'info', 'success' ];
+
+/** The class of a notice of the page data, by its type. Pure. */
+export const noticeClass = ( type ) => 'notice-' + ( NOTICE_TYPES.includes( type ) ? type : 'success' );
 
 /**
  * The lines a core update's error shows, as do_core_upgrade() prints them: the lines the upgrader
@@ -71,12 +78,19 @@ export const doneLines = ( answer ) => [ ...strings( answer?.log ), ...strings( 
  *   the About screen through the router; or the log, the error and "Installation failed.".
  * - Hide this update, Bring back this update and the auto-update switch post their request and
  *   follow the answer (the router reads the page again); a failure is said in a page notice.
+ * - The Plugins, Themes and Translations sections (update-core/packages-section.js,
+ *   update-core/translations-section.js) run their updates on the page (U4, update-core/run.js),
+ *   through the same queue as the core update, so that one job runs at a time and the leave
+ *   warning holds while any runs. An Update button with nothing checked shows classic's "Please
+ *   select one or more … to update." and sends nothing (U6). "View version … details." opens the
+ *   plugin information dialog (core/plugin-information) on the changelog; its Update Now runs that
+ *   plugin's update. A run's complete actions open through the router.
  *
  * Answers are dropped when new data arrives or the page unmounts.
  */
 export default {
 	name: 'UpdateCore',
-	components: { Contracted, InlineMarkup, LegacyHtml, LastChecked, AutoUpdates, CoreSection },
+	components: { Contracted, InlineMarkup, LegacyHtml, LastChecked, AutoUpdates, CoreSection, PackagesSection, TranslationsSection },
 	props: {
 		data: { type: Object, required: true },
 		page: { type: Object, required: true },
@@ -86,20 +100,21 @@ export default {
 		const { pageFailed } = usePageChrome( props );
 		const { router, speak, where, failed, follow } = usePageActions( { pathname: '/wp-admin/update-core.php' } );
 		const credentials = useCredentials();
+		const frame = inject( 'frameChannel', null );
+		const { navigate, openDetails, details } = usePackagePage( { router, where, type: 'plugin' } );
 
 		// The core update's run: null, or `{ phase: 'running'|'done'|'failed', lines }`.
 		const run = shallowRef( null );
 		// A dismissal or the switch is on its way.
 		const writing = ref( false );
-		// The route the core update's job posts to (the queue keeps a job's kind, key and body).
-		let corePath = '';
 		const dismissed = ref( [] );
+		// Classic's "Please select one or more … to update." after an Update with nothing checked (U6).
+		const noneSelected = ref( null );
 		let generation = 0;
 
-		const packages = usePackageQueue( {
-			credentials,
-			path: () => corePath,
-			begin: () => {},
+		// One queue for every job of the page: the core update and the sections' runs.
+		const packages = useUpdatesQueue( credentials );
+		const coreHandlers = {
 			succeed: async ( job, answer ) => {
 				const at = generation;
 				emit( 'saved', answer );
@@ -118,29 +133,84 @@ export default {
 				run.value = null;
 				speak( __( 'Update canceled.', 'default' ) );
 			},
-		} );
+		};
 
 		// Leaving while the update runs or waits for credentials asks first, as updates.js does.
 		useLeaveWarning( packages.busy );
 
+		const labels = computed( () => props.data?.labels ?? {} );
+		const runHost = {
+			saved: ( answer ) => emit( 'saved', answer ),
+			menuCounts: ( counts ) => frame?.setMenuCounts?.( counts ),
+			follow: ( answer ) => follow( answer ),
+			speak: ( message ) => speak( message ),
+		};
+		const sectionRun = ( kind ) => useSectionRun( { section: computed( () => props.data?.[ kind ] ?? null ), kind, queue: packages, labels, host: runHost } );
+		const runs = { plugins: sectionRun( 'plugins' ), themes: sectionRun( 'themes' ), translations: sectionRun( 'translations' ) };
+
 		const busy = computed( () => writing.value || run.value !== null );
+		// While any job runs or waits, or a dismissal or the switch is on its way, nothing else starts.
+		const sectionsBusy = computed( () => packages.busy.value || writing.value || ( run.value !== null && run.value.phase === 'running' ) );
+		// The core buttons and the switch: also while a section's run is active.
+		const coreBusy = computed( () => busy.value || sectionsBusy.value );
 		const listing = computed( () => run.value === null || run.value.phase === 'running' );
 		const notices = computed( () => list( props.data?.notices )
 			.map( ( notice, index ) => ( { ...notice, index } ) )
 			.filter( ( notice ) => typeof notice?.markup === 'string' && ! dismissed.value.includes( notice.index ) ) );
+		const hrefOf = ( action ) => adminHref( action?.path, where() ?? undefined );
 
 		function update( button ) {
-			if ( busy.value || ! hasRequest( button?.request ) ) {
+			if ( coreBusy.value || ! hasRequest( button?.request ) ) {
 				return;
 			}
 			run.value = { phase: 'running', lines: [] };
-			corePath = route( button.request );
-			packages.add( { kind: 'update', key: CORE_JOB, body: { ...body( button.request ) } } );
+			packages.add( { kind: 'update', key: CORE_JOB, body: { ...body( button.request ) } }, { path: route( button.request ), ...coreHandlers } );
+		}
+
+		/** An Update button of a section: what its form submits, run on the page (U4); none checked says so (U6). */
+		function submitSection( kind, what ) {
+			if ( sectionsBusy.value ) {
+				return;
+			}
+			noneSelected.value = null;
+			if ( kind !== 'translations' && list( what ).length === 0 ) {
+				const message = labels.value?.noneSelected?.[ kind ];
+				if ( typeof message === 'string' && message !== '' ) {
+					noneSelected.value = message;
+					speak( message );
+				}
+				return;
+			}
+			runs[ kind ].start( what );
+		}
+
+		/** A complete action of a run: its admin path through the router. */
+		function openAction( action ) {
+			if ( typeof action?.path === 'string' && action.path !== '' ) {
+				navigate( action.path );
+			}
+		}
+
+		const loadInformation = ( slug, section ) => api.get( ROUTE + 'plugins/information', { slug, section } );
+
+		/**
+		 * The information dialog's footer: Update Now runs the update of that plugin's row, with the
+		 * row's request (the update-core screen), as updates.js queues what the frame posts. The other
+		 * buttons have nothing to do on this screen.
+		 */
+		async function actInformation( action, button ) {
+			const file = typeof button?.file === 'string' ? button.file : '';
+			const item = list( runs.plugins.shown.value?.items ).find( ( row ) => row?.file === file && row.checkbox === true );
+			if ( action !== 'update' || ! item ) {
+				return;
+			}
+			details.value = null;
+			submitSection( 'plugins', [ file ] );
 		}
 
 		/** A write whose answer leads somewhere: a dismissal, the switch. */
 		async function sendAndFollow( request, what ) {
-			if ( busy.value || ! hasRequest( request ) ) {
+			if ( coreBusy.value || ! hasRequest( request ) ) {
 				return;
 			}
 			const at = generation;
@@ -159,9 +229,15 @@ export default {
 				return;
 			}
 			emit( 'saved', answer );
-			await follow( answer );
-			if ( at === generation ) {
-				writing.value = false;
+			try {
+				await follow( answer );
+			} catch ( error ) {
+				console.warn( 'Could not open where the answer leads:', error );
+			} finally {
+				// The buttons work again, whether the router opened the target or not.
+				if ( at === generation ) {
+					writing.value = false;
+				}
 			}
 		}
 
@@ -191,8 +267,11 @@ export default {
 			generation++;
 			writing.value = false;
 			dismissed.value = [];
+			noneSelected.value = null;
+			details.value = null;
 			if ( ! packages.busy.value ) {
 				run.value = null;
+				Object.values( runs ).forEach( ( section ) => section.reset() );
 			}
 		} );
 		onBeforeUnmount( () => {
@@ -201,7 +280,8 @@ export default {
 		} );
 
 		return {
-			pageFailed, brokenText, run, busy, listing, notices, press, checkAgain,
+			pageFailed, brokenText, run, coreBusy, sectionsBusy, listing, notices, noticeClass, noneSelected, press, checkAgain, runs, labels, hrefOf, submitSection, openAction,
+			details, openDetails, loadInformation, actInformation,
 			toggleAutoUpdates: ( request ) => sendAndFollow( request, 'Could not change the automatic updates:' ),
 			dismiss: ( index ) => {
 				dismissed.value = [ ...dismissed.value, index ];
@@ -218,17 +298,22 @@ export default {
 			</div>
 			<template v-if="listing">
 				<p>{{ data.intro }}</p>
-				<div v-for="notice in notices" :key="notice.index" :class="[ 'notice', notice.type === 'error' ? 'notice-error' : 'notice-success', { 'is-dismissible': notice.dismissible } ]">
+				<div v-if="noneSelected" class="notice notice-error"><p>{{ noneSelected }}</p></div>
+				<div v-for="notice in notices" :key="notice.index" :class="[ 'notice', noticeClass( notice.type ), { 'is-dismissible': notice.dismissible } ]">
 					<p><InlineMarkup :html="notice.markup" /></p>
 					<button v-if="notice.dismissible" type="button" class="notice-dismiss" @click="dismiss( notice.index )"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button>
 				</div>
 				<LastChecked :last-checked="data.lastChecked ?? null" @check-again="checkAgain" />
 				<template v-if="data.core">
-					<AutoUpdates :auto-updates="data.core.autoUpdates ?? null" :busy="busy" @toggle="toggleAutoUpdates" />
-					<CoreSection :section="data.core" :busy="busy" @press="press" />
+					<AutoUpdates :auto-updates="data.core.autoUpdates ?? null" :busy="coreBusy" @toggle="toggleAutoUpdates" />
+					<CoreSection :section="data.core" :busy="coreBusy" @press="press" />
 				</template>
+				<PackagesSection v-if="runs.plugins.shown.value || runs.plugins.run.value" kind="plugins" :section="runs.plugins.shown.value" :run="runs.plugins.run.value" :labels="labels" :busy="sectionsBusy" :href-of="hrefOf" @submit="submitSection( 'plugins', $event )" @details="openDetails" @navigate="openAction" />
+				<PackagesSection v-if="runs.themes.shown.value || runs.themes.run.value" kind="themes" :section="runs.themes.shown.value" :run="runs.themes.run.value" :labels="labels" :busy="sectionsBusy" :href-of="hrefOf" @submit="submitSection( 'themes', $event )" @navigate="openAction" />
+				<TranslationsSection v-if="runs.translations.shown.value || runs.translations.run.value" :section="runs.translations.shown.value" :run="runs.translations.run.value" :labels="labels" :complete-actions="labels.completeActions?.translations ?? []" :busy="sectionsBusy" :href-of="hrefOf" @submit="submitSection( 'translations', $event )" @navigate="openAction" />
 				<LegacyHtml v-if="typeof data.preambleHtml === 'string'" :html="data.preambleHtml" />
 			</template>
+			<Contracted v-if="details" :key="details.key" id="core/plugin-information" :slug="details.slug" :section="details.section" :load="loadInformation" :act="actInformation" @close="details = null" />
 			<Contracted v-if="credentialsOpen" id="core/filesystem-credentials" :form="credentialsForm ?? {}" :open="credentialsOpen" @submit="submitCredentials" @cancel="cancelCredentials" />
 		</div>
 	`,

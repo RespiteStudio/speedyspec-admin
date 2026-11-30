@@ -68,6 +68,13 @@ test( 'page from data: the notices of the query show after the intro; a dismissi
 	expect( wrapper.findAll( '.wp-admin-update-core > .notice-success' ).map( ( notice ) => notice.text() ) ).toEqual( [ notices[ 0 ].markup ] );
 } );
 
+test( 'page from data: a notice shows with the class of its type: error, warning, info, success', async () => {
+	const notices = [ 'error', 'warning', 'info', 'success', 'other' ].map( ( type ) => ( { type, markup: 'A ' + type + ' notice.', dismissible: false } ) );
+	const wrapper = await mountUpdateCore( updateCoreData( { notices } ) );
+	const classes = wrapper.findAll( '.wp-admin-update-core > .notice:not(.inline)' ).map( ( notice ) => notice.classes().filter( ( name ) => name.startsWith( 'notice-' ) ) );
+	expect( classes ).toEqual( [ [ 'notice-error' ], [ 'notice-warning' ], [ 'notice-info' ], [ 'notice-success' ], [ 'notice-success' ] ] );
+} );
+
 test( 'page from data: without update_core there is no core section, the last-checked line still shows', async () => {
 	const wrapper = await mountUpdateCore( updateCoreData( { core: null } ) );
 	expect( wrapper.find( 'p.update-last-checked' ).exists() ).toBe( true );

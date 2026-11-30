@@ -162,3 +162,21 @@ test( 'a failed answer: a failed dismissal is said in a page notice, nothing is 
 	expect( record.followed ).toEqual( [] );
 	expect( wrapper.findAll( 'form.upgrade input[type="submit"]' ).map( ( input ) => input.element.disabled ) ).toEqual( [ false, false, false ] );
 } );
+
+test( 'a failed follow: when the router cannot open where the answer leads, the buttons work again', async () => {
+	const record = host();
+	record.provide.router.follow = async () => {
+		throw new Error( 'Fixture: the router failed.' );
+	};
+	api.respondWith( async () => target() );
+	const wrapper = await mountSection( { offers: [ localizedOffer(), offer() ] }, record );
+	await offerItems( wrapper )[ 0 ].find( 'input[name="dismiss"]' ).trigger( 'click' );
+	await settle();
+	expect( wrapper.findAll( 'form.upgrade input[type="submit"]' ).map( ( input ) => input.element.disabled ) ).toEqual( [ false, false, false ] );
+} );
+
+test( 'hidden offers: the hidden list item is the same markup as an offer\'s', async () => {
+	const wrapper = await mountSection( { offers: [ localizedOffer() ], hidden: [ localizedOffer() ] } );
+	const shown = offerItems( wrapper )[ 0 ].html();
+	expect( wrapper.find( 'ul#dismissed-updates > li' ).html() ).toBe( shown );
+} );

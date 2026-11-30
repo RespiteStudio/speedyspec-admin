@@ -14,6 +14,16 @@
  * `offers` and `hidden` (each `{ key, message, notes, hints, buttons }`, a button `{ name, label,
  * primary, request }`), `hiddenLabels` (`show`, `hide`) and `footer`.
  *
+ * The Plugins and Themes sections (`plugins`, `themes`): `title`, `count` (or null), `intro`, the
+ * themes' `childNote`, `submit`, `selectAll`, `empty` (the up-to-date text, or null), and `items`,
+ * each `{ file|stylesheet, name, icon|screenshot, markup, lines, checkbox, checkboxId, selectLabel,
+ * request }`, a plugin's with `details` (`{ slug, section, label, ariaLabel }` or null). The
+ * Translations section (`translations`): `title`, `count`, `intro` (two sentences), `submit`,
+ * `selectAll`, `empty`, `items` (`{ id, name, language, markup, checked, deferred, checkboxId,
+ * selectLabel }`) and its `request`. `labels`: `noneSelected` (`plugins`, `themes`), `run` (the
+ * bulk skins' and the language pack upgrader's strings by section) and `completeActions` (by
+ * section, `{ label, path, url }`).
+ *
  * WordPress decides which offers show and in what order, their texts, their buttons and the
  * requests they send, the auto-update status and its switch, the last-checked line and Check
  * again's address, where every write leads and what it says; the implementation shows them in the
@@ -31,6 +41,16 @@
  * - Hide this update and Bring back this update (`dismiss`, `undismiss`) post their request and
  *   follow the answer; Show hidden updates toggles the hidden list, as dismissed_updates()'s script.
  * - The auto-update switch posts its request and follows the answer.
+ * - A section's Update buttons run what its classic form would submit, on the page: a plugin or
+ *   theme row without a checkbox is never sent; nothing checked shows `labels.noneSelected` and
+ *   sends nothing. Plugins and themes are updated one row at a time with the row's `request`, the
+ *   bulk skin's texts from `labels.run` showing under the section's heading; each answer's
+ *   `menuCounts` go to the frame, and after the last one its `section` and `completeActions` show.
+ *   Translations post the section's `request` with `translations` (every row) and `checked`; a
+ *   redirect answer is followed, any other shows its `log`, its `results` and its `section`. A
+ *   plugin's details link opens core/plugin-information on its section. Credentials, Cancel and
+ *   the leave warning are as for the core update; updates.js's `wp-plugin-update-*`,
+ *   `wp-theme-update-*` and `credential-modal-cancel` events are triggered with the classic shape.
  *
  * `page` is the router's page. The page host renders the page title as the top-level heading; an
  * implementation renders none of its own. Plugin hook output (`preambleHtml`,

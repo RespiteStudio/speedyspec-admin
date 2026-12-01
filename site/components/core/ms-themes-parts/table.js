@@ -4,13 +4,13 @@ import InlineMarkup from '../../../kit/InlineMarkup.js';
 import LegacyHtml from '../../../kit/LegacyHtml.js';
 import { safeUrl } from '../../../kit/url.js';
 import Format from '../dashboard-parts/format.js';
-import { adminHref } from '../dashboard-parts/links.js';
-import { headerClasses } from '../list-table.js';
 import { useSelection } from '../list-table-parts/selection.js';
+import HeaderRow, { checkboxId, columnCount } from '../list-table-parts/table-header.js';
+import AutoUpdates from '../package-parts/auto-updates.js';
 import { formatArg, requestAction, toggleRequest } from './rows.js';
 
 /*
- * The table of the multisite themes lists (the network Themes list, and Edit Site's Themes tab) in
+ * The table of the multisite themes lists (the network Themes list, and Edit Site's Themes tab; a shared part, so that both pages' users load it) in
  * the markup WP_MS_Themes_List_Table prints (display(), single_row()): `table.wp-list-table` with
  * `tbody#the-list`, each theme a `tr[data-slug]` with the classes WordPress gives it, its checkbox,
  * its name (with Site Themes' active label) and row actions, its description with the broken
@@ -27,33 +27,8 @@ const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const text = ( value ) => ( value === null || value === undefined ? '' : String( value ) );
 const same = ( a, b ) => a.length === b.length && a.every( ( value, index ) => value === b[ index ] );
 
-/** The number of columns shown (get_column_count()): the colspan of the rows after a row. Pure. */
-export const columnCount = ( columns ) => list( columns ).filter( ( column ) => ! column.hidden ).length;
-
-/** The id of a row's checkbox: classic's `checkbox_` and a name made of the stylesheet. Pure. */
-export const checkboxId = ( id ) => 'checkbox_' + text( id ).replace( /[^A-Za-z0-9_-]/g, '_' );
-
 /** The link class of a core action, as column_name() prints it. Pure. */
 export const actionLinkClass = ( action ) => ( { enable: 'edit', delete: 'delete' }[ action?.action ] ?? null );
-
-/**
- * The toggle's state after an answer: the answer's, else the row's. Pure.
- *
- * @param {object}      auto  The row's `autoUpdate`.
- * @param {object|null} state `{ busy, error, answer }`, or null.
- * @return {{enabled: boolean, text: string, nextUpdate: string|null, nextUpdateShown: boolean, action: string}} The state.
- */
-export function toggleState( auto, state ) {
-	const answer = state?.answer ?? null;
-	const enabled = answer ? answer.enabled === true : auto?.enabled === true;
-	return {
-		enabled,
-		text: text( answer ? answer.text : auto?.text ),
-		nextUpdate: ( answer && typeof answer.nextUpdate === 'string' ? answer.nextUpdate : null ) ?? ( ! answer && typeof auto?.nextUpdate === 'string' ? auto.nextUpdate : null ),
-		nextUpdateShown: answer ? answer.nextUpdateShown === true : auto?.nextUpdateShown === true,
-		action: enabled ? 'disable' : 'enable',
-	};
-}
 
 /**
  * The classes and text of the update notice for a step of updates.js's updateTheme(),
@@ -76,36 +51,6 @@ export function updateNotice( state ) {
 	}
 	return { classes: [ 'notice-warning' ], text: null };
 }
-
-/** A header row (thead with ids and select-all 1, tfoot without ids and select-all 2). */
-const HeaderRow = {
-	name: 'NetworkThemesHeaderRow',
-	components: { InlineMarkup },
-	props: {
-		columns: { type: Array, required: true },
-		withId: { type: Boolean, default: false },
-		counter: { type: Number, required: true },
-		selectAll: { type: Boolean, default: true },
-		allSelected: { type: Boolean, default: false },
-	},
-	emits: [ 'select-all' ],
-	setup() {
-		const sorted = ( column ) => column.sorted === 'asc' || column.sorted === 'desc';
-		const ariaSort = ( column ) => ( column.sortable && column.sorted === 'asc' ? 'ascending' : column.sortable && column.sorted === 'desc' ? 'descending' : null );
-		return { headerClasses, sorted, ariaSort, href: ( path ) => adminHref( path ) };
-	},
-	template: `
-		<tr>
-			<template v-for="column in columns" :key="column.key">
-				<td v-if="column.key === 'cb'" :id="withId ? 'cb' : null" :class="headerClasses( column )"><template v-if="selectAll"><input :id="'cb-select-all-' + counter" type="checkbox" :checked="allSelected" @click="$emit( 'select-all', $event )" /><label :for="'cb-select-all-' + counter"><!-- translators: Hidden accessibility text. --><span class="screen-reader-text">{{ $__( 'Select All', 'default' ) }}</span></label></template></td>
-				<th v-else scope="col" :id="withId ? column.key : null" :class="headerClasses( column )" :aria-sort="ariaSort( column )" :abbr="column.sortable?.abbr || null">
-					<a v-if="column.sortable" :href="href( column.sortable.url )"><span><InlineMarkup :html="column.label ?? ''" /></span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span><template v-if="! sorted( column )">{{ ' ' }}<!-- translators: Hidden accessibility text. --><span class="screen-reader-text">{{ column.sortable.initialDesc ? $__( 'Sort descending.', 'default' ) : $__( 'Sort ascending.', 'default' ) }}</span></template></a>
-					<InlineMarkup v-else :html="column.label ?? ''" />
-				</th>
-			</template>
-		</tr>
-	`,
-};
 
 /** The description cell's content: the broken theme's notice, the description, the meta line. */
 const Description = {
@@ -134,64 +79,6 @@ const Description = {
 		<div v-if="item.error" class="notice notice-error inline"><p><InlineMarkup :html="item.error" /></p></div>
 		<div class="theme-description"><p><InlineMarkup :html="item.description ?? ''" /></p></div>
 		<div :class="classes"><LegacyHtml v-if="typeof item.metaHtml === 'string'" tag="span" :html="item.metaHtml" /><template v-else><template v-for="( entry, index ) in meta" :key="index"><template v-if="index > 0">{{ ' | ' }}</template><template v-if="entry.kind === 'author' && argOf( byFormat(), entry ) !== null"><Format :text="byFormat()"><template #arg1><a v-if="siteHref( entry.url )" :href="siteHref( entry.url )">{{ argOf( byFormat(), entry ) }}</a><template v-else>{{ argOf( byFormat(), entry ) }}</template></template></Format></template><a v-else-if="entry.kind === 'site' && siteHref( entry.url )" :href="siteHref( entry.url )" :aria-label="entry.ariaLabel || null">{{ entry.text }}</a><template v-else-if="entry.kind === 'parent' && argOf( childFormat(), entry ) !== null"><Format :text="childFormat()"><template #arg1><strong>{{ argOf( childFormat(), entry ) }}</strong></template></Format></template><template v-else>{{ entry.text }}</template></template></template></div>
-	`,
-};
-
-/**
- * The Automatic Updates cell's content, as column_autoupdates() prints it (the toggle, or the
- * state as a label, the next update's time, and the hidden error notice), and as updates.js
- * changes it: Enabling... or Disabling... with the spinner, then the answer's label and time, or
- * the error in the notice. A cell a plugin filtered is its HTML; a click on its
- * `.toggle-auto-update` (`data-wp-action`) emits `filtered`.
- */
-const AutoUpdates = {
-	name: 'NetworkThemesAutoUpdates',
-	components: { InlineMarkup, LegacyHtml },
-	props: {
-		item: { type: Object, required: true },
-		state: { type: Object, default: null },
-	},
-	emits: [ 'toggle', 'filtered' ],
-	setup( props, { emit } ) {
-		const auto = computed( () => props.item.autoUpdate ?? {} );
-		const shown = computed( () => toggleState( auto.value, props.state ) );
-		const busy = computed( () => props.state?.busy === true );
-		const label = computed( () => {
-			if ( ! busy.value ) {
-				return shown.value.text;
-			}
-			return shown.value.action === 'enable' ? __( 'Enabling...', 'default' ) : __( 'Disabling...', 'default' );
-		} );
-
-		function onToggle( event ) {
-			event?.preventDefault?.();
-			if ( ! busy.value ) {
-				emit( 'toggle', props.item, shown.value.action );
-			}
-		}
-
-		function onFiltered( event ) {
-			const toggle = event?.target?.closest?.( '.toggle-auto-update' );
-			const action = toggle?.getAttribute?.( 'data-wp-action' );
-			if ( ! toggle || event.defaultPrevented || ( action !== 'enable' && action !== 'disable' ) ) {
-				return;
-			}
-			event.preventDefault();
-			if ( ! busy.value ) {
-				emit( 'filtered', props.item, action );
-			}
-		}
-
-		return { auto, shown, busy, label, onToggle, onFiltered, canToggle: computed( () => toggleRequest( props.item ) !== null ) };
-	},
-	template: `
-		<LegacyHtml v-if="typeof auto.html === 'string'" tag="span" :html="auto.html" @click="onFiltered" />
-		<template v-else>
-			<a v-if="canToggle" href="#" class="toggle-auto-update aria-button-if-js" role="button" :data-wp-action="shown.action" @click="onToggle"><span :class="[ 'dashicons', 'dashicons-update', 'spin', { hidden: ! busy } ]" aria-hidden="true"></span><span class="label">{{ label }}</span></a>
-			<span v-else class="label">{{ shown.text }}</span>
-			<div v-if="shown.nextUpdate" :class="[ 'auto-update-time', { hidden: ! shown.nextUpdateShown } ]"><InlineMarkup :html="shown.nextUpdate" /></div>
-		</template>
-		<div :class="[ 'notice', 'notice-error', 'notice-alt', 'inline', { hidden: ! state?.error } ]"><p>{{ state?.error ?? '' }}</p></div>
 	`,
 };
 
@@ -306,7 +193,7 @@ export default {
 
 		return {
 			shownColumns, colspan, selection, canSelect, rowClasses, hidden, actions, cellHtml, deleting,
-			checkboxId, actionLinkClass,
+			checkboxId, actionLinkClass, toggleRequest,
 			hasRequest: ( action ) => requestAction( { actions: [ action ] }, action?.action ) !== null,
 			hasUpdateRow: ( item ) => Boolean( item.update ) || Boolean( props.updates[ item.id ] ) || Boolean( props.deleteErrors[ item.id ] ),
 			/* translators: %s: Theme name. */
@@ -353,7 +240,7 @@ export default {
 										<button type="button" class="toggle-row" @click="toggleRow( item.id )"><span class="screen-reader-text">{{ $__( 'Show more details', 'default' ) }}</span></button>
 									</th>
 									<td v-else-if="column.key === 'description'" :class="[ 'column-description', 'desc', ...hidden( column ) ]"><Description :item="item" /></td>
-									<td v-else-if="column.key === 'auto-updates'" :class="[ 'column-auto-updates', ...hidden( column ) ]"><AutoUpdates v-if="item.autoUpdate" :item="item" :state="autoStates[ item.id ] ?? null" @toggle="onToggle" @filtered="onFiltered" /></td>
+									<td v-else-if="column.key === 'auto-updates'" :class="[ 'column-auto-updates', ...hidden( column ) ]"><AutoUpdates v-if="item.autoUpdate" :item="item" :toggle="toggleRequest( item )" :state="autoStates[ item.id ] ?? null" @toggle="onToggle" @filtered="onFiltered" /></td>
 									<td v-else :class="[ column.key, 'column-' + column.key, ...hidden( column ) ]"><LegacyHtml v-if="cellHtml( item, column )" :html="cellHtml( item, column )" /></td>
 								</template>
 							</tr>

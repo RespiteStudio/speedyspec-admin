@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
-import { formatArg, rowsWith } from '../../../site/components/core/network-themes/rows.js';
+import { formatArg, rowsWith } from '../../../site/components/core/ms-themes-parts/rows.js';
 import { STATUS, apiError, host, loadContracts, mountThemes, row, rowIds, settle, themeRow, themesData } from './data.mjs';
 
 // jsdom cannot navigate: a click on a link is stopped at the document, after the page has seen it.

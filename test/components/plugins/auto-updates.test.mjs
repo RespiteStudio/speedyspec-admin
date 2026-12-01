@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
-import { countedLabel } from '../../../site/components/core/plugins/auto-updates.js';
+import { countedLabel } from '../../../site/components/core/package-parts/auto-updates.js';
 import { apiError, autoUpdate, host, loadContracts, mountPlugins, pluginRow, pluginsData, row, settle } from './data.mjs';
 
 const ROUTE = 'wp-admin/v1/plugins/auto-updates';

@@ -17,7 +17,7 @@ import { useLeaveWarning } from './package-parts/leave-warning.js';
 import { ROUTE, usePackagePage } from './package-parts/page-actions.js';
 import PluginsTable, { filteredPluginAction, hasRequest } from './plugins/rows.js';
 import { planBulk, requestAction, updateRequest } from './plugins/bulk.js';
-import { countedLabel } from './plugins/auto-updates.js';
+import { bumpedViews } from './package-parts/auto-updates.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [ 'list-tables' ];
@@ -369,15 +369,7 @@ export default {
 		// The auto-updates toggle --------------------------------------------------------------------
 
 		function bumpViews( action ) {
-			const delta = action === 'enable' ? 1 : -1;
-			viewsOverride.value = views.value.map( ( view ) => {
-				if ( view?.key === 'auto-update-enabled' || view?.key === 'auto-update-disabled' ) {
-					const change = view.key === 'auto-update-enabled' ? delta : -delta;
-					const count = Math.max( 0, Number( view.count ?? 0 ) + change );
-					return { ...view, count, labelHtml: countedLabel( view.labelHtml, change ), label: text( view.label ).replace( /\(\d+\)/, '(' + count + ')' ) };
-				}
-				return view;
-			} );
+			viewsOverride.value = bumpedViews( views.value, action );
 		}
 
 		async function toggleAutoUpdates( item, action, { refresh = false } = {} ) {

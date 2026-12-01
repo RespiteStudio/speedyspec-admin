@@ -1,6 +1,6 @@
 /*
  * The functional core of the multisite themes lists (the network Themes list and Edit Site's
- * Themes tab, which share network-themes/table.js): the rows shown, from the data and the rows
+ * Themes tab, which share ms-themes-parts/table.js; a shared part, so that both pages' users load it): the rows shown, from the data and the rows
  * the answers gave; what each action, the update row and the toggle send; what a bulk action runs;
  * and the parts of the classic texts the table needs. Pure functions (filteredThemeAction() reads
  * the clicked link).

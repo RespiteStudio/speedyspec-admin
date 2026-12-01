@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
-import { planBulk } from '../../../site/components/core/network-themes/rows.js';
+import { planBulk } from '../../../site/components/core/ms-themes-parts/rows.js';
 import { BULK, DELETE, UPDATE, answerPart, apiError, credentialsError, host, loadContracts, mountThemes, row, settle, themeRow, themesData, update, updateRow } from './data.mjs';
 
 const CAUTION = 'Caution: These themes may be active on other sites in the network. Are you sure you want to proceed?';

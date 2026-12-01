@@ -135,7 +135,7 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
-#: site/components/core/plugins.js:516
+#: site/components/core/plugins.js:508
 msgid "Plugin error output"
 msgstr ""
 
@@ -227,7 +227,7 @@ msgid "The personal data requests could not be loaded."
 msgstr ""
 
 #: site/components/core/plugin-install.js:465
-#: site/components/core/plugins.js:507
+#: site/components/core/plugins.js:499
 msgid "The plugins could not be loaded."
 msgstr ""
 

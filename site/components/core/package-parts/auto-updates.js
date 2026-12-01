@@ -4,10 +4,12 @@ import InlineMarkup from '../../../kit/InlineMarkup.js';
 import LegacyHtml from '../../../kit/LegacyHtml.js';
 
 /*
- * The Automatic Updates cell of a Plugins list row, as single_row() prints it (the toggle, or the
- * state as a label, the next update's time, and the hidden error notice), and as updates.js changes
- * it when the toggle is clicked: Enabling... or Disabling... with the spinner, then the label and the
- * next update of the answer, or the error in the notice.
+ * The Automatic Updates cell of the package lists' rows (the Plugins lists, and the network
+ * Themes list): what WP_Plugins_List_Table::single_row() and
+ * WP_MS_Themes_List_Table::column_autoupdates() print (the toggle, or the state as a label, the
+ * next update's time, and the hidden error notice), and what updates.js changes when the toggle is
+ * clicked: Enabling... or Disabling... with the spinner, then the label and the next update of the
+ * answer, or the error in the notice. The views' counts change with it (bumpedViews()).
  */
 
 /**
@@ -19,6 +21,26 @@ import LegacyHtml from '../../../kit/LegacyHtml.js';
  * @return {string} The label.
  */
 export const countedLabel = ( labelHtml, delta ) => String( labelHtml ?? '' ).replace( /(<span class="count">\()(\d+)(\)<\/span>)/, ( match, open, count, close ) => open + Math.max( 0, Number( count ) + delta ) + close );
+
+/**
+ * The views after a toggle, as updates.js changes them: the Auto-updates Enabled and Disabled
+ * counts (and labels) moved by one, never below zero; the other views as they were. Pure.
+ *
+ * @param {object[]} views  The views (`{ key, label, labelHtml, count }`).
+ * @param {string}   action `enable` or `disable`.
+ * @return {object[]} The views.
+ */
+export function bumpedViews( views, action ) {
+	const delta = action === 'enable' ? 1 : -1;
+	return ( Array.isArray( views ) ? views : [] ).map( ( view ) => {
+		if ( view?.key === 'auto-update-enabled' || view?.key === 'auto-update-disabled' ) {
+			const change = view.key === 'auto-update-enabled' ? delta : -delta;
+			const count = Math.max( 0, Number( view.count ?? 0 ) + change );
+			return { ...view, count, labelHtml: countedLabel( view.labelHtml, change ), label: String( view.label ?? '' ).replace( /\(\d+\)/, '(' + count + ')' ) };
+		}
+		return view;
+	} );
+}
 
 /**
  * The toggle's state after an answer: the answer's, else the row's. Pure.
@@ -43,13 +65,15 @@ export function toggleState( auto, state ) {
 /**
  * The content of the cell. Emits `toggle( item, action )` for the toggle, and `filtered( item,
  * action )` for a toggle in a cell a plugin filtered (`data-wp-action` of its link). Props: `item`
- * (the row), `state` (`{ busy, error, answer }`, or null).
+ * (the row, with its `autoUpdate`), `toggle` (the request the toggle sends, or null: the state
+ * shows as a label), `state` (`{ busy, error, answer }`, or null).
  */
 export default {
-	name: 'PluginsAutoUpdates',
+	name: 'PackageAutoUpdates',
 	components: { InlineMarkup, LegacyHtml },
 	props: {
 		item: { type: Object, required: true },
+		toggle: { type: Object, default: null },
 		state: { type: Object, default: null },
 	},
 	emits: [ 'toggle', 'filtered' ],
@@ -71,7 +95,7 @@ export default {
 			}
 		}
 
-		/** A click on a toggle inside a plugin's cell (`.toggle-auto-update` with `data-wp-action`). */
+		/** A click on a toggle inside a cell a plugin filtered (`.toggle-auto-update` with `data-wp-action`). */
 		function onFiltered( event ) {
 			const toggle = event?.target?.closest?.( '.toggle-auto-update' );
 			const action = toggle?.getAttribute?.( 'data-wp-action' );
@@ -89,7 +113,7 @@ export default {
 	template: `
 		<LegacyHtml v-if="typeof auto.html === 'string'" tag="span" :html="auto.html" @click="onFiltered" />
 		<template v-else>
-			<a v-if="auto.request" href="#" class="toggle-auto-update aria-button-if-js" role="button" :data-wp-action="shown.action" @click="onToggle"><span :class="[ 'dashicons', 'dashicons-update', 'spin', { hidden: ! busy } ]" aria-hidden="true"></span><span class="label">{{ label }}</span></a>
+			<a v-if="toggle" href="#" class="toggle-auto-update aria-button-if-js" role="button" :data-wp-action="shown.action" @click="onToggle"><span :class="[ 'dashicons', 'dashicons-update', 'spin', { hidden: ! busy } ]" aria-hidden="true"></span><span class="label">{{ label }}</span></a>
 			<span v-else class="label">{{ shown.text }}</span>
 			<div v-if="shown.nextUpdate" :class="[ 'auto-update-time', { hidden: ! shown.nextUpdateShown } ]"><InlineMarkup :html="shown.nextUpdate" /></div>
 		</template>

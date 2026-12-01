@@ -13,8 +13,9 @@ import { announce } from './package-parts/events.js';
 import { useCredentials } from './package-parts/credentials.js';
 import { useLeaveWarning } from './package-parts/leave-warning.js';
 import { ROUTE, usePackagePage } from './package-parts/page-actions.js';
-import ThemesTable from './network-themes/table.js';
-import { bodyOf, filteredThemeAction, hasRequest, planBulk, requestAction, rowsWith, toggleRequest, updateRequest } from './network-themes/rows.js';
+import { bumpedViews } from './package-parts/auto-updates.js';
+import ThemesTable from './ms-themes-parts/table.js';
+import { bodyOf, filteredThemeAction, hasRequest, planBulk, requestAction, rowsWith, toggleRequest, updateRequest } from './ms-themes-parts/rows.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [ 'list-tables' ];
@@ -28,21 +29,11 @@ const route = ( request ) => ROUTE + text( request?.route ).replace( /^\/+/, '' 
 export const noticeType = ( type ) => ( /^[a-z-]+$/.test( text( type ) ) ? text( type ) : 'success' );
 
 /**
- * A view's label with its count changed by `delta`, never below zero, as updates.js changes the
- * Auto-updates Enabled and Disabled counts after a toggle. Pure.
- *
- * @param {string} labelHtml The view's label (`Auto-updates Enabled <span class="count">(1)</span>`).
- * @param {number} delta     +1 or -1.
- * @return {string} The label.
- */
-export const countedLabel = ( labelHtml, delta ) => text( labelHtml ).replace( /(<span class="count">\()(\d+)(\)<\/span>)/, ( match, open, count, close ) => open + Math.max( 0, Number( count ) + delta ) + close );
-
-/**
  * Default implementation of core/network-themes: the network admin's Themes list
  * (wp-admin/network/themes.php) in its classic markup: Add Theme, the search subtitle, the
  * messages (each `#message`), the search form (`#theme-search-input`), the views and the Broken
  * view's note, then `form#bulk-action-form` with the navigation above the table, the table
- * (network-themes/table.js) and the navigation below it. The body has the classes WordPress names
+ * (ms-themes-parts/table.js) and the navigation below it. The body has the classes WordPress names
  * while it is shown.
  *
  * Everything WordPress decides comes as data: the themes, columns, views, actions, texts, the
@@ -292,15 +283,7 @@ export default {
 		// The auto-updates toggle --------------------------------------------------------------------
 
 		function bumpViews( action ) {
-			const delta = action === 'enable' ? 1 : -1;
-			viewsOverride.value = views.value.map( ( view ) => {
-				if ( view?.key === 'auto-update-enabled' || view?.key === 'auto-update-disabled' ) {
-					const change = view.key === 'auto-update-enabled' ? delta : -delta;
-					const count = Math.max( 0, Number( view.count ?? 0 ) + change );
-					return { ...view, count, labelHtml: countedLabel( view.labelHtml, change ), label: text( view.label ).replace( /\(\d+\)/, '(' + count + ')' ) };
-				}
-				return view;
-			} );
+			viewsOverride.value = bumpedViews( views.value, action );
 		}
 
 		async function toggleAutoUpdates( item, action, { refresh = false } = {} ) {

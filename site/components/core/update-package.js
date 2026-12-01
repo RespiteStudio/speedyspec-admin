@@ -9,11 +9,10 @@ import { useCredentials } from './package-parts/credentials.js';
 import { useLeaveWarning } from './package-parts/leave-warning.js';
 import { ROUTE, fatalTarget, usePackagePage } from './package-parts/page-actions.js';
 import { useUploadFlow } from './package-parts/upload-flow.js';
-import { UploadResult } from './plugin-install/upload.js';
-import { ThemeUploadResult } from './theme-install/upload.js';
+import { ThemeUploadResult, UploadResult } from './package-parts/upload-result.js';
 // The run's part WordPress Updates shares (Task 11 moves both to package-parts/).
-import { useSectionRun, useUpdatesQueue } from './update-core/run.js';
-import RunView, { CompleteActions } from './update-core/run-view.js';
+import { useSectionRun, useUpdatesQueue } from './package-parts/run.js';
+import RunView, { CompleteActions } from './package-parts/run-view.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [];
@@ -23,11 +22,11 @@ const text = ( value ) => ( typeof value === 'string' ? value : '' );
 const strings = ( value ) => list( value ).filter( ( item ) => typeof item === 'string' && item !== '' );
 const body = ( request ) => ( request?.body && typeof request.body === 'object' && ! Array.isArray( request.body ) ? request.body : {} );
 const routeOf = ( request ) => text( request?.path ?? request?.route ).replace( /^\/+/, '' );
-// The views whose jobs are plugin or theme updates (WordPress Updates' run, update-core/run.js).
+// The views whose jobs are plugin or theme updates (WordPress Updates' run, package-parts/run.js).
 const UPDATE_VIEWS = [ 'bulk', 'single' ];
 
 /**
- * The jobs of an update action as the rows WordPress Updates' run reads (update-core/run.js): a
+ * The jobs of an update action as the rows WordPress Updates' run reads (package-parts/run.js): a
  * plugin's `file` and `details.slug`, a theme's `stylesheet`, and the name and request. Pure.
  *
  * @param {object[]} jobs The data's jobs.
@@ -64,7 +63,7 @@ export const scrapeOf = ( scrape ) => {
  *   package queue (package-parts/runner.js, through WordPress Updates' useUpdatesQueue()), as the
  *   classic GET runs its upgrader on load; leaving while one runs asks updates.js's question.
  *   Credentials WordPress asks for open the Connection Information dialog (core/filesystem-credentials).
- * - Plugin and theme updates are WordPress Updates' runs (update-core/run.js, update-core/run-view.js),
+ * - Plugin and theme updates are WordPress Updates' runs (package-parts/run.js, package-parts/run-view.js),
  *   with updates.js's events: the bulk skin's per-item view (`bulk`), or each item's upgrader lines
  *   (`single`); then the complete actions (the last answer's for `bulk`, the data's after a success
  *   or a failure for `single`).

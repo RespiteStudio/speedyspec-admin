@@ -1,8 +1,8 @@
 import { computed, watch } from 'vue';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
 import { useSelection } from '../list-table-parts/selection.js';
-import RunView from './run-view.js';
-import { checkboxKeys, rowKey, submitted } from './selection.js';
+import RunView from '../package-parts/run-view.js';
+import { checkboxKeys, rowKey, submitted } from '../package-parts/selection.js';
 
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const strings = ( value ) => list( value ).filter( ( item ) => typeof item === 'string' );
@@ -39,10 +39,10 @@ export function paragraphsOf( lines ) {
  *
  * The boxes are checked as common.js checks them (list-table-parts/selection.js), over the rows
  * with a checkbox only, so that Select All never reaches a row without one. An Update button emits
- * `submit( keys )` with what the classic form would post (update-core/selection.js submitted()),
+ * `submit( keys )` with what the classic form would post (package-parts/selection.js submitted()),
  * which may be none; the details link emits `details( slug, section )`.
  *
- * A run (`run`, update-core/run.js) shows under the heading (update-core/run-view.js); while it
+ * A run (`run`, package-parts/run.js) shows under the heading (package-parts/run-view.js); while it
  * runs, the listing is hidden. `section` is the section to show (the last answer's after a run).
  */
 export default {

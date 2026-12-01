@@ -17,7 +17,7 @@ import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import {
 	E2E_FILE, apiError, credentialsError, host, labels, loadContracts, menuCounts, mountUpdateCore, pluginAnswer, pluginRow, pluginsSection, settle,
 	themeAnswer, themesSection, translationRow, translationsAnswer, translationsSection, updateCoreData,
-} from './data.mjs';
+} from '../update-core/data.mjs';
 
 const stopNavigation = ( event ) => event.preventDefault();
 const LEAVE = 'Updates may not complete if you navigate away from this page.';

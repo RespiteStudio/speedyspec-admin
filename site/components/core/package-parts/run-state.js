@@ -1,7 +1,7 @@
 /*
  * The bulk skin's per-item progress (Bulk_Upgrader_Skin: before(), after(), bulk_footer()), from
  * the answers of the jobs a page runs one at a time: a functional core under the pages' imperative
- * shells (update-core/run.js; later `update.php`'s page). Every function here is pure: it takes a
+ * shells (package-parts/run.js, for WordPress Updates and the `update.php` actions). Every function here is pure: it takes a
  * state and gives a new one (or the same one when nothing changes).
  *
  * - State: `{ items: Item[] }`, in the order the jobs run; an item's place is its number in the

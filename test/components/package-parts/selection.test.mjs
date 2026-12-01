@@ -8,8 +8,8 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
-import { checkboxKeys, rowKey, submitted, translationBody } from '../../../site/components/core/update-core/selection.js';
-import { E2E_FILE, host, labels, loadContracts, mountUpdateCore, pluginRow, pluginsSection, settle, themeRow, themesSection, translationRow, translationsSection, updateCoreData } from './data.mjs';
+import { checkboxKeys, rowKey, submitted, translationBody } from '../../../site/components/core/package-parts/selection.js';
+import { E2E_FILE, host, labels, loadContracts, mountUpdateCore, pluginRow, pluginsSection, settle, themeRow, themesSection, translationRow, translationsSection, updateCoreData } from '../update-core/data.mjs';
 
 const stopNavigation = ( event ) => event.preventDefault();
 

@@ -1,8 +1,8 @@
-// The bulk skin's per-item progress (update-core/run-state.js), a pure core: the jobs in order,
+// The bulk skin's per-item progress (package-parts/run-state.js), a pure core: the jobs in order,
 // each queued, then running, then done or failed with its log and message; dropped jobs leave the
 // run; the run has ended when every item has.
 import { expect, test } from '@jest/globals';
-import { begun, runState, settled, summary, withoutItems } from '../../../site/components/core/update-core/run-state.js';
+import { begun, runState, settled, summary, withoutItems } from '../../../site/components/core/package-parts/run-state.js';
 
 const two = () => runState( [ { key: 'a', name: 'A' }, { key: 'b', name: 'B' } ] );
 

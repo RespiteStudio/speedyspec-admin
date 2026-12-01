@@ -14,7 +14,7 @@ import AutoUpdates from './update-core/auto-updates.js';
 import CoreSection from './update-core/core-section.js';
 import PackagesSection from './update-core/packages-section.js';
 import TranslationsSection from './update-core/translations-section.js';
-import { useSectionRun, useUpdatesQueue } from './update-core/run.js';
+import { useSectionRun, useUpdatesQueue } from './package-parts/run.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [];
@@ -79,7 +79,7 @@ export const doneLines = ( answer ) => [ ...strings( answer?.log ), ...strings( 
  * - Hide this update, Bring back this update and the auto-update switch post their request and
  *   follow the answer (the router reads the page again); a failure is said in a page notice.
  * - The Plugins, Themes and Translations sections (update-core/packages-section.js,
- *   update-core/translations-section.js) run their updates on the page (U4, update-core/run.js),
+ *   update-core/translations-section.js) run their updates on the page (U4, package-parts/run.js),
  *   through the same queue as the core update, so that one job runs at a time and the leave
  *   warning holds while any runs. An Update button with nothing checked shows classic's "Please
  *   select one or more … to update." and sends nothing (U6). "View version … details." opens the

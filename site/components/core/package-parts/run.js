@@ -1,9 +1,9 @@
 import { computed, nextTick, shallowRef, unref } from 'vue';
 import { __ } from '../../../runtime/text.js';
 import { failureText } from '../list-table-parts/page-chrome.js';
-import { usePackageQueue } from '../package-parts/runner.js';
-import { announce } from '../package-parts/events.js';
-import { ROUTE } from '../package-parts/page-actions.js';
+import { usePackageQueue } from './runner.js';
+import { announce } from './events.js';
+import { ROUTE } from './page-actions.js';
 import { begun, runState, settled, summary, withoutItems } from './run-state.js';
 import { rowKey } from './selection.js';
 
@@ -16,7 +16,7 @@ import { rowKey } from './selection.js';
  *   follows it. Each job brings its own route and callbacks.
  * - A plugin or theme run (useSectionRun()) queues one job per submitted row, the row's request
  *   (`screen: 'update-core'`), as updates.js updates them one by one ("covered, differs": classic
- *   posts them all to one bulk_upgrade() in an iframe). Its progress is update-core/run-state.js;
+ *   posts them all to one bulk_upgrade() in an iframe). Its progress is package-parts/run-state.js;
  *   each answer's `menuCounts` go to the frame (`frameChannel.setMenuCounts()`), its `section`
  *   becomes the section shown, its `completeActions` the run's (the last answer's show). updates.js's
  *   events are triggered with the classic shape (package-parts/events.js).

@@ -43,7 +43,7 @@ export const CompleteActions = {
 
 /**
  * What the bulk skin prints for a run (Bulk_Upgrader_Skin and its plugin and theme skins), from
- * the run's state (update-core/run-state.js) and the skin's strings WordPress gives (`labels`:
+ * the run's state (package-parts/run-state.js) and the skin's strings WordPress gives (`labels`:
  * `skin_upgrade_start`, `skin_before_update_header`, `skin_update_successful`,
  * `skin_update_failed_error`, `skin_update_failed`, `skin_upgrade_end`, `moreDetails`):
  *

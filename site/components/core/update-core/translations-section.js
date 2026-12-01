@@ -2,8 +2,8 @@ import { computed, watch } from 'vue';
 import { sprintf } from '../../../runtime/text.js';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
 import { useSelection } from '../list-table-parts/selection.js';
-import { CompleteActions, escapeHtml } from './run-view.js';
-import { checkboxKeys, translationBody } from './selection.js';
+import { CompleteActions, escapeHtml } from '../package-parts/run-view.js';
+import { checkboxKeys, translationBody } from '../package-parts/selection.js';
 
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const strings = ( value ) => list( value ).filter( ( item ) => typeof item === 'string' );
@@ -22,7 +22,7 @@ const text = ( value ) => ( typeof value === 'string' ? value : '' );
  * emits `submit( fields )` with translationBody()'s `translations` and `checked`: every row is
  * sent, so WordPress defers the unchecked ones (all unchecked included).
  *
- * A run (`run`, update-core/run.js) shows under the heading: while it runs, the heading of each
+ * A run (`run`, package-parts/run.js) shows under the heading: while it runs, the heading of each
  * checked translation (Language_Pack_Upgrader_Skin::before()); then each result's heading, the log
  * and the complete actions (`completeActions`); or the error's lines. The listing is hidden while
  * it runs; after a run it is the answer's `section` (none on en_US), after a failure the data's.

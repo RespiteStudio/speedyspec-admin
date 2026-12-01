@@ -212,3 +212,12 @@ test( 'as text: an application password name with markup runs nothing, in the ro
 	expect( wrapper.find( 'tr[data-uuid="u2"] th' ).element.firstChild.textContent ).toBe( HOSTILE );
 	expect( wrapper.find( '.new-application-password-notice strong' ).text() ).toBe( HOSTILE );
 } );
+
+test( 'context: on a network copy the rows read carries context=network; the wp/v2 routes, outside the admin API, do not', async () => {
+	api.respondWith( async ( method ) => ( method === 'POST' ? { uuid: ROW.uuid, name: 'Phone', password: PASSWORD } : { items: [ ROW ] } ) );
+	const wrapper = await mountUserEdit( profileData( { context: 'network' } ) );
+	await wrapper.find( '#new_application_password_name' ).setValue( 'Phone' );
+	await wrapper.find( '#do_new_application_password' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.map( ( call ) => [ call.method, call.route ] ) ).toEqual( [ [ 'POST', V2 + '?_locale=user' ], [ 'GET', ROWS + '?context=network' ] ] );
+} );

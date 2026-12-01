@@ -28,9 +28,9 @@ afterEach( () => {
 
 const saves = () => api.calls.filter( ( call ) => call.method === 'POST' && /^wp-admin\/v1\/users\/\d+$/.test( call.route ) );
 
-test( 'the contract: a page, two segments, 1.0.0, data and page, emits saved', () => {
+test( 'the contract: a page, two segments, 1.1.0 (the copies and the Super Admin row), data and page, emits saved', () => {
 	expect( contract.id ).toBe( 'core/user-edit' );
-	expect( contract.version ).toBe( '1.0.0' );
+	expect( contract.version ).toBe( '1.1.0' );
 	expect( contract.page ).toBe( true );
 	expect( Object.keys( contract.props ).sort() ).toEqual( [ 'data', 'page' ] );
 	expect( contract.emits ).toEqual( [ 'saved' ] );
@@ -211,4 +211,14 @@ test( 'help: Overview from the router, with the User Profiles documentation in t
 		'https://wordpress.org/documentation/article/users-your-profile-screen/',
 		'https://wordpress.org/support/forums/',
 	] );
+} );
+
+test( 'context: a network copy posts users/{id} with context=network and follows the network redirect', async () => {
+	api.respondWith( async () => ( { redirect: 'network/user-edit.php?user_id=9&updated=1', location: null } ) );
+	const record = host( '/wp-admin/network/user-edit.php', '?user_id=9' );
+	const wrapper = await mountUserEdit( editData( { context: 'network', name: { role: null, displayNames: [ 'jroe' ] }, superAdmin: null } ), record );
+	await wrapper.find( 'form#your-profile' ).trigger( 'submit' );
+	await settle();
+	expect( api.calls.filter( ( call ) => call.method === 'POST' ).map( ( call ) => call.route ) ).toEqual( [ 'wp-admin/v1/users/9?context=network' ] );
+	expect( record.followed ).toEqual( [ [ { redirect: 'network/user-edit.php?user_id=9&updated=1', location: null }, { replace: true } ] ] );
 } );

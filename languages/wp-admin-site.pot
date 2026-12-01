@@ -235,7 +235,7 @@ msgstr ""
 msgid "The posts could not be loaded."
 msgstr ""
 
-#: site/components/core/user-edit.js:176
+#: site/components/core/user-edit.js:184
 msgid "The profile could not be loaded."
 msgstr ""
 

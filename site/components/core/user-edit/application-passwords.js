@@ -3,7 +3,7 @@ import api from '@wp-admin/api';
 import { __ } from '../../../runtime/text.js';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
 import LegacyHtml from '../../../kit/LegacyHtml.js';
-import { failureText } from '../list-table-parts/page-chrome.js';
+import { contextRoute, failureText } from '../list-table-parts/page-chrome.js';
 import PluginNote from '../list-table-parts/plugin-note.js';
 import NewPasswordNotice from '../list-table-parts/new-password-notice.js';
 
@@ -37,6 +37,10 @@ export const rowsOf = ( value ) => list( value ).filter( ( item ) => typeof item
  * again from `wp-admin/v1/users/{id}/application-passwords`, which replaces the table. As
  * application-passwords.js, each request first clears the section's notices; a success or an
  * error (WordPress's message) shows after the form, focused. Names and dates are text.
+ *
+ * The rows read carries the page's `context` when it is not `site` (contextRoute()); the wp/v2
+ * routes are core REST routes outside the admin API, which reads no admin context, so they carry
+ * none.
  */
 export default {
 	name: 'UserEditApplicationPasswords',
@@ -44,6 +48,7 @@ export default {
 	props: {
 		section: { type: Object, required: true },
 		userId: { type: Number, required: true },
+		context: { type: String, default: 'site' },
 	},
 	setup( props ) {
 		const items = ref( rowsOf( props.section.items ) );
@@ -78,7 +83,7 @@ export default {
 
 		async function readRows() {
 			try {
-				const answer = await api.get( rowsRoute( props.userId ) );
+				const answer = await api.get( contextRoute( rowsRoute( props.userId ), props.context ) );
 				items.value = rowsOf( answer?.items );
 			} catch ( reason ) {
 				console.warn( 'Could not read the application passwords:', reason );

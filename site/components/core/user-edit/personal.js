@@ -4,6 +4,7 @@ import { __ } from '../../../runtime/text.js';
 import InlineMarkup from '../../../kit/InlineMarkup.js';
 import LegacyHtml from '../../../kit/LegacyHtml.js';
 import PluginNote from '../list-table-parts/plugin-note.js';
+import { contextRoute } from '../list-table-parts/page-chrome.js';
 
 export const SCHEME_ROUTE = 'wp-admin/v1/users/me/color-scheme';
 
@@ -21,7 +22,8 @@ const html = ( value ) => ( typeof value === 'string' && value !== '' ? value : 
  *
  * A click on a scheme selects it; on one's own profile (`own`) it is also stored at once through
  * `users/me/color-scheme`, as user-profile.js does through save-user-color-scheme. The native
- * frame does not load the scheme's stylesheet (a recorded gap). A failure emits `failed`.
+ * frame does not load the scheme's stylesheet (a recorded gap). A failure emits `failed`. The
+ * route carries the page's `context` when it is not `site` (contextRoute()).
  *
  * `values` is the page's reactive form values (form-state.js), which the section edits.
  */
@@ -32,6 +34,7 @@ export default {
 		personal: { type: Object, required: true },
 		values: { type: Object, required: true },
 		own: { type: Boolean, default: false },
+		context: { type: String, default: 'site' },
 	},
 	emits: [ 'failed' ],
 	setup( props, { emit } ) {
@@ -50,7 +53,7 @@ export default {
 			}
 			const mine = ++saving.value;
 			try {
-				await api.post( SCHEME_ROUTE, { scheme: id } );
+				await api.post( contextRoute( SCHEME_ROUTE, props.context ), { scheme: id } );
 			} catch ( reason ) {
 				if ( mine === saving.value ) {
 					emit( 'failed', reason, 'Could not save the color scheme:' );

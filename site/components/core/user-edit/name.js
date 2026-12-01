@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue';
 import { displayChoices } from './form-state.js';
+import SuperAdmin from './super-admin.js';
 
 const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const text = ( value ) => ( value === null || value === undefined ? '' : String( value ) );
@@ -7,7 +8,8 @@ const text = ( value ) => ( value === null || value === undefined ? '' : String(
 /**
  * The Name section of Profile and Edit User, in user-edit.php's markup: Username (read-only),
  * the Role on Edit User of another user when WordPress offers it (`name.role`: the editable roles
- * and "No role for this site"), First Name, Last Name, Nickname (required) and "Display name
+ * and "No role for this site"), the Super Admin row in the network admin when WordPress gives it
+ * (`superAdmin`, super-admin.js), First Name, Last Name, Nickname (required) and "Display name
  * publicly as" with the choices WordPress gives (`name.displayNames`). When First Name, Last Name
  * or Nickname loses focus, the names typed are added to the choices (form-state.js's
  * displayChoices()), as user-profile.js does. On one's own profile (`isProfile`) the name fields
@@ -17,8 +19,10 @@ const text = ( value ) => ( value === null || value === undefined ? '' : String(
  */
 export default {
 	name: 'UserEditName',
+	components: { SuperAdmin },
 	props: {
 		name: { type: Object, required: true },
+		superAdmin: { type: Object, default: null },
 		login: { type: String, required: true },
 		values: { type: Object, required: true },
 		isProfile: { type: Boolean, default: false },
@@ -53,6 +57,7 @@ export default {
 					</select>
 				</td>
 			</tr>
+			<SuperAdmin v-if="superAdmin" :super-admin="superAdmin" :values="values" />
 			<tr class="user-first-name-wrap">
 				<th><label for="first_name">{{ $__( 'First Name', 'default' ) }}</label></th>
 				<td><input type="text" name="first_name" id="first_name" :value="values.first_name" :autocomplete="auto( 'given-name' )" class="regular-text" @input="values.first_name = $event.target.value" @blur="addChoices" /></td>

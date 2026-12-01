@@ -143,3 +143,12 @@ test( 'as text: a display name, nickname, contact value, biography and name with
 	expect( wrapper.findAll( '#display_name option' )[ 0 ].text() ).toBe( HOSTILE );
 	expect( wrapper.find( 'label[for="detached_fixture_contact"]' ).text() ).toBe( 'Fixture <b>contact</b>' );
 } );
+
+test( 'context: on user/profile.php Cancel request deletes users/me/email-change with context=user', async () => {
+	api.respondWith( async () => ( { redirect: 'user/profile.php?updated=true' } ) );
+	const wrapper = await mountUserEdit( profileData( { context: 'user', contact: { methods: [], emailConfirms: true, pendingEmail: PENDING } } ) );
+	await wrapper.find( 'tr.user-email-wrap .notice.notice-info.inline button' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.map( ( call ) => [ call.method, call.route ] ) ).toEqual( [ [ 'DELETE', 'wp-admin/v1/users/me/email-change?context=user' ] ] );
+	expect( wrapper.record.followed ).toEqual( [ [ { redirect: 'user/profile.php?updated=true' }, null ] ] );
+} );

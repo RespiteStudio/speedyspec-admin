@@ -25,9 +25,11 @@ test( 'valuesOf: the stored values under the classic field names, the boxes as b
 		admin_color: 'modern',
 		locale: 'site-default',
 		role: '',
+		super_admin: false,
 		password: '',
 	} );
 	expect( valuesOf( editData() ).role ).toBe( 'author' );
+	expect( valuesOf( editData( { superAdmin: { checked: true, label: 'Grant this user super admin privileges for the Network.' } } ) ).super_admin ).toBe( true );
 } );
 
 test( 'classicPost: each personal option as classic posts it, checked and unchecked', () => {

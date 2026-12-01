@@ -103,3 +103,11 @@ test( 'language: the installed languages and Site Default, the stored one select
 	expect( row.findAll( '#locale option' ).map( ( option ) => [ option.element.value, option.text() ] ) ).toEqual( [ [ 'site-default', 'Site Default' ], [ '', 'English (United States)' ], [ 'ar', 'العربية' ] ] );
 	expect( row.find( '#locale' ).element.value ).toBe( 'ar' );
 } );
+
+test( 'context: on user/profile.php the color scheme is stored through users/me/color-scheme with context=user', async () => {
+	api.respondWith( async () => ( { previousScheme: 'admin-color-modern', currentScheme: 'admin-color-light' } ) );
+	const wrapper = await mountUserEdit( profileData( { context: 'user' } ) );
+	await wrapper.findAll( '.color-option' )[ 2 ].trigger( 'click' );
+	await settle();
+	expect( api.calls ).toEqual( [ { method: 'POST', route: 'wp-admin/v1/users/me/color-scheme?context=user', payload: { scheme: 'light' } } ] );
+} );

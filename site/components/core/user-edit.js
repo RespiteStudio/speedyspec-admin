@@ -4,7 +4,7 @@ import { __ } from '../../runtime/text.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import LegacyHtml from '../../kit/LegacyHtml.js';
 import { adminHref } from './dashboard-parts/links.js';
-import { DieError, failureText, formErrorsOf, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, contextRoute, failureText, formErrorsOf, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 import PluginNote from './list-table-parts/plugin-note.js';
 import { valuesOf, classicPost } from './user-edit/form-state.js';
 import Personal from './user-edit/personal.js';
@@ -46,6 +46,13 @@ const markup = ( value ) => ( typeof value === 'string' && value !== '' ? value 
  * saved.", as user-profile.js does on `beforeunload`, and the page reports itself dirty meanwhile.
  * New data (the page read again) opens the form with its values.
  *
+ * The network and user admins' copies (`network/profile.php`, `network/user-edit.php`,
+ * `user/profile.php`, `user/user-edit.php`) are the same page: every `wp-admin/v1` route it sends
+ * (the save, the sessions, the reset link, the generated password, the email change, the color
+ * scheme and the application passwords' rows) carries `data.context` when it is not `site`
+ * (contextRoute()), so that WordPress runs it in the copy's admin. In the network admin, Edit User
+ * shows the Super Admin row WordPress gives (`data.superAdmin`, user-edit/super-admin.js).
+ *
  * `data.error` shows the classic screen's refusal instead of the form.
  */
 export default {
@@ -64,6 +71,7 @@ export default {
 		const { pageFailed, dieError } = usePageChrome( props );
 		const user = computed( () => props.data?.user ?? {} );
 		const userId = computed( () => Number( user.value.id ) || 0 );
+		const context = computed( () => text( props.data?.context ) || 'site' );
 		const messages = computed( () => list( props.data?.messages ).filter( ( message ) => typeof message?.markup === 'string' ) );
 		const values = reactive( valuesOf( props.data ) );
 		const canSubmit = ref( true );
@@ -102,7 +110,7 @@ export default {
 			sending.value = true;
 			sent.value = true;
 			try {
-				const answer = await api.post( saveRoute( userId.value ), {
+				const answer = await api.post( contextRoute( saveRoute( userId.value ), context.value ), {
 					fields: classicPost( props.data, values ),
 					screen: props.data?.isProfilePage === true ? 'profile' : 'user-edit',
 					referer: text( props.data?.referer ),
@@ -135,7 +143,7 @@ export default {
 				return;
 			}
 			try {
-				const answer = await api.del( 'wp-admin/v1/' + path );
+				const answer = await api.del( contextRoute( 'wp-admin/v1/' + path, context.value ) );
 				await follow( answer );
 			} catch ( reason ) {
 				await failed( reason, 'Could not cancel the email change:' );
@@ -161,7 +169,7 @@ export default {
 		} );
 
 		return {
-			pageFailed, dieError, user, userId, messages, values, canSubmit, sending, formErrors, dismissed, passwordRun, formEl,
+			pageFailed, dieError, user, userId, context, messages, values, canSubmit, sending, formErrors, dismissed, passwordRun, formEl,
 			submit, cancelRoute, onCanSubmit, failed,
 			// One's own form: WordPress says so through `contact.emailConfirms` (the profile user is
 			// the current user), as user-profile.js compares `user_id` with `checkuser_id`.
@@ -195,11 +203,11 @@ export default {
 			<div v-if="formErrors.length > 0" class="notice error wp-admin-user-edit-errors"><p v-for="( error, index ) in formErrors" :key="index"><InlineMarkup :html="error.message" /></p></div>
 
 			<form ref="formEl" id="your-profile" method="post" novalidate="novalidate" @submit.prevent="submit">
-				<Personal v-if="data.personal" :personal="data.personal" :values="values" :own="own" @failed="failed" />
-				<NameSection v-if="data.name" :name="data.name" :login="user.login ?? ''" :values="values" :is-profile="data.isProfilePage === true" />
+				<Personal v-if="data.personal" :personal="data.personal" :values="values" :own="own" :context="context" @failed="failed" />
+				<NameSection v-if="data.name" :name="data.name" :super-admin="data.superAdmin ?? null" :login="user.login ?? ''" :values="values" :is-profile="data.isProfilePage === true" />
 				<Contact :data="data" :values="values" @cancel="cancelRoute" />
-				<Account v-if="data.account" :account="data.account" :user-id="userId" :values="values" :disallowed="disallowed" :password-run="passwordRun" @can-submit="onCanSubmit" />
-				<ApplicationPasswords v-if="data.applicationPasswords" :section="data.applicationPasswords" :user-id="userId" />
+				<Account v-if="data.account" :account="data.account" :user-id="userId" :values="values" :disallowed="disallowed" :password-run="passwordRun" :context="context" @can-submit="onCanSubmit" />
+				<ApplicationPasswords v-if="data.applicationPasswords" :section="data.applicationPasswords" :user-id="userId" :context="context" />
 				<div v-if="hooksHtml" class="wp-admin-user-edit-hooks"><LegacyHtml :html="hooksHtml" /><PluginNote /></div>
 				<Capabilities v-if="typeof data.capabilities === 'string'" :capabilities="data.capabilities" />
 

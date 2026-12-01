@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue';
 import api from '@wp-admin/api';
 import Contracted from '../../../runtime/Contracted.js';
-import { failureText } from '../list-table-parts/page-chrome.js';
+import { contextRoute, failureText } from '../list-table-parts/page-chrome.js';
 
 export const GENERATE_ROUTE = 'wp-admin/v1/users/generate-password';
 export const sessionsRoute = ( id ) => 'wp-admin/v1/users/' + id + '/sessions';
@@ -26,7 +26,9 @@ const said = ( answer ) => text( answer?.message );
  *
  * As user-profile.js, the answer of the reset and session buttons shows as an inline notice
  * before the button (`role="alert"`), success or error, as text, and the button is disabled after
- * a success. `passwordRun` restarts the password rows (closed) when the page changes it.
+ * a success. `passwordRun` restarts the password rows (closed) when the page changes it. Each
+ * route carries the page's `context` when it is not `site` (contextRoute()), so that it runs in
+ * the copy's admin.
  */
 export default {
 	name: 'UserEditAccount',
@@ -37,6 +39,7 @@ export default {
 		values: { type: Object, required: true },
 		disallowed: { type: Array, default: () => [] },
 		passwordRun: { type: Number, default: 0 },
+		context: { type: String, default: 'site' },
 	},
 	emits: [ 'can-submit' ],
 	setup( props ) {
@@ -74,9 +77,9 @@ export default {
 
 		return {
 			sessions, reset, sessionNotice, sessionsDone, resetNotice, resetDone,
-			generate: () => api.get( GENERATE_ROUTE ).then( ( answer ) => answer?.password ),
-			destroySessions: () => run( 'sessions', () => api.del( sessionsRoute( props.userId ) ), sessionNotice, sessionsDone ),
-			sendReset: () => run( 'reset', () => api.post( resetRoute( props.userId ), {} ), resetNotice, resetDone ),
+			generate: () => api.get( contextRoute( GENERATE_ROUTE, props.context ) ).then( ( answer ) => answer?.password ),
+			destroySessions: () => run( 'sessions', () => api.del( contextRoute( sessionsRoute( props.userId ), props.context ) ), sessionNotice, sessionsDone ),
+			sendReset: () => run( 'reset', () => api.post( contextRoute( resetRoute( props.userId ), props.context ), {} ), resetNotice, resetDone ),
 			noticeClass: ( notice ) => [ 'notice', 'inline', notice.success ? 'notice-success' : 'notice-error' ],
 			setPassword: ( value ) => {
 				props.values.password = text( value );

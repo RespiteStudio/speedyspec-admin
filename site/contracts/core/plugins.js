@@ -1,7 +1,8 @@
 /**
  * Contract of the Plugins list page (`plugins.php`).
  *
- * `data` is the page's router data (wp_admin_get_plugins_list()): `context` (`site`), the list's
+ * `data` is the page's router data (wp_admin_get_plugins_list()): `context` (`site`, or `network`
+ * for the network admin's copy, `network/plugins.php`, 1.3.0), the list's
  * `query` (sent back as `list` with an activation, a deactivation, a bulk action or Clear List, and
  * as `query` with an update or a delete), the document `title`, the hidden `headings` (`views`,
  * `pagination`, `list`), the `heading` (Add Plugin and the search), the `messages` plugins.php
@@ -56,6 +57,13 @@
  *   replaces every row a job's answer showed, except a row whose package job still waits or runs
  *   (1.2.0).
  *
+ * With `context` `network` (1.3.0) the page is the network admin's list: its screen ID is
+ * `plugins-network` (Screen Options are saved there, in the network context) and its address
+ * `/wp-admin/network/plugins.php`; the routes it builds itself (`plugins/bulk`, `plugins/recent`,
+ * `plugins/information`) carry `context=network`; the requests WordPress gives (row actions,
+ * the update row, the auto-updates toggle) already carry it, and the paths it gives (`addNew`,
+ * the views, the pagination) are the network's. A write's answer has the same shape there.
+ *
  * `page` is the router's page. The page host renders the page title as the top-level heading; an
  * implementation renders none of its own. Plugin hook output (`preHtml`, `actionsHtml`,
  * `metaHtml`, `afterMetaHtml`, `afterHtml`, `update.extraHtml`, `autoUpdate.html`, plugin cells)
@@ -70,7 +78,8 @@ export default {
 	id: 'core/plugins',
 	// 1.1.0: the information dialog's footer, the live search in place, and leaving with package jobs asks first.
 	// 1.2.0: plugin output's relative links open through the router; fresh data replaces finished jobs' rows.
-	version: '1.2.0',
+	// 1.3.0: the list runs in the network admin from its data's `context`.
+	version: '1.3.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {

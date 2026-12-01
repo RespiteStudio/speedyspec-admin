@@ -105,3 +105,67 @@ test( 'instances in different trees run in the order their fills started', async
 	}
 	expect( order ).toEqual( [ 'detached', 'attached' ] );
 } );
+
+// Kit 1.12.1. A module-supporting browser never fetches a `<script nomodule src>`, nor a legacy
+// `for`/`event` script other than window/onload, and fires neither load nor error for them.
+test( 'a nomodule script file is left as it is: the activation does not wait for it, and the instance after it runs', async () => {
+	mountPart( { render: () => h( 'div', [ h( LegacyHtml, { html: '<script nomodule src="/legacy-bundle.js"></script>' } ), h( LegacyHtml, { html: recorder( 'second' ) } ) ] ) } );
+	await settle();
+	expect( globalThis.__queueOrder ).toEqual( [ 'second' ] );
+} );
+
+test( 'a legacy for/event script file (not window onload) is left as it is: the instance after it runs', async () => {
+	mountPart( { render: () => h( 'div', [ h( LegacyHtml, { html: '<script for="document" event="onclick" src="/legacy-event.js"></script>' } ), h( LegacyHtml, { html: recorder( 'second' ) } ) ] ) } );
+	await settle();
+	expect( globalThis.__queueOrder ).toEqual( [ 'second' ] );
+} );
+
+test( 'a nomodule inline script does not run, as in a module-supporting browser', async () => {
+	mountPart( { render: () => h( LegacyHtml, { html: '<script nomodule>globalThis.__queueOrder = [ "nomodule" ];</script>' + recorder( 'after' ) } ) } );
+	await settle();
+	expect( globalThis.__queueOrder ).toEqual( [ 'after' ] );
+} );
+
+// The turn being run is bounded: a script file that neither loads nor fails holds the queue for TURN_MS at most.
+const TURN_MS = legacy.TURN_MS ?? 10000;
+const SLOW = '<script src="/slow.js"></script>' + recorder( 'own-later' );
+
+test( 'a script file that neither loads nor fails holds the instances after it until TURN_MS', async () => {
+	jest.useFakeTimers();
+	mountPart( { render: () => h( 'div', [ h( LegacyHtml, { html: SLOW } ), h( LegacyHtml, { html: recorder( 'second' ) } ) ] ) } );
+	await jest.advanceTimersByTimeAsync( TURN_MS - 1 );
+	expect( globalThis.__queueOrder ).toBeUndefined();
+} );
+
+test( 'after TURN_MS the instance after it runs, while its own later scripts still wait for the file', async () => {
+	jest.useFakeTimers();
+	mountPart( { render: () => h( 'div', [ h( LegacyHtml, { html: SLOW } ), h( LegacyHtml, { html: recorder( 'second' ) } ) ] ) } );
+	await jest.advanceTimersByTimeAsync( TURN_MS );
+	expect( globalThis.__queueOrder ).toEqual( [ 'second' ] );
+} );
+
+test( 'a file that loads after TURN_MS still runs before its instance\'s later scripts', async () => {
+	jest.useFakeTimers();
+	const view = mountPart( { render: () => h( 'div', [ h( LegacyHtml, { html: SLOW } ), h( LegacyHtml, { html: recorder( 'second' ) } ) ] ) } );
+	await jest.advanceTimersByTimeAsync( TURN_MS );
+	view.element.querySelector( 'script[src$="/slow.js"]' ).dispatchEvent( new Event( 'load' ) );
+	await jest.advanceTimersByTimeAsync( 0 );
+	expect( globalThis.__queueOrder ).toEqual( [ 'second', 'own-later' ] );
+} );
+
+// Pre-task fix R1: a refill during an activation that waits for a file.
+test( 'a superseded activation does not fire wp-admin:legacy-html on the refilled container', async () => {
+	const html = ref( '<script src="/late.js"></script>' );
+	const view = mountPart( { render: () => h( LegacyHtml, { html: html.value } ) } );
+	await settle();
+	const container = view.element;
+	const file = container.querySelector( 'script[src$="/late.js"]' );
+	const fired = [];
+	container.addEventListener( legacy.FILLED_EVENT, ( event ) => fired.push( event.detail.container.textContent ) );
+	html.value = '<span>refilled</span>';
+	await settle();
+	// The superseded activation's file loads after the refill.
+	file.dispatchEvent( new Event( 'load' ) );
+	await settle();
+	expect( fired ).toEqual( [ 'refilled' ] );
+} );

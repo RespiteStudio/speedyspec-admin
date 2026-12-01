@@ -87,9 +87,11 @@ export default {
 		const errorEl = ref( null );
 		let generation = 0;
 
-		/** Shows WordPress's errors and focuses the first field they name, else the notice. */
+		/** Shows WordPress's errors (in place of the message) and focuses the first field they name, else the notice. */
 		async function showErrors( given ) {
 			errors.value = given;
+			// Classic shows only the errors: the message of an earlier added user goes.
+			dismissed.value = true;
 			errorsDismissed.value = false;
 			invalid.value = given.map( ( error ) => error.field ).filter( ( id, index, all ) => FIELDS.includes( id ) && all.indexOf( id ) === index );
 			await nextTick();

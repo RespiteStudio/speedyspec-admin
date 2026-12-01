@@ -146,6 +146,17 @@ test( 'errors: every message in one error notice (#message, a paragraph each), t
 	expect( wrapper.find( '.wp-admin-network-user-new > #message' ).exists() ).toBe( false );
 } );
 
+test( 'errors after update=added: only the errors show, as classic, not the message of the added user beside them', async () => {
+	api.respondWith( async () => {
+		throw formErrors( [ { code: 'user_name', message: 'Sorry, that username already exists!', field: 'username' } ] );
+	} );
+	const wrapper = await mountUserNew( userNewData( { message: { type: 'success', markup: 'User added.' } } ) );
+	await fill( wrapper, { username: 'taken' } );
+	await wrapper.find( 'form' ).trigger( 'submit' );
+	await settle();
+	expect( wrapper.findAll( '.wp-admin-network-user-new > #message' ).map( ( notice ) => notice.classes() ) ).toEqual( [ [ 'notice', 'notice-error', 'is-dismissible' ] ] );
+} );
+
 test( 'errors: an error that names no field focuses the notice; a new submit clears the old errors', async () => {
 	api.respondWith( async () => {
 		throw formErrors( [ { code: 'add_user_fail', message: 'Cannot add user.', field: null } ] );

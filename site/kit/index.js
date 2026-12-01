@@ -15,8 +15,9 @@
  * 1.10.0: InertHtml refills only when `html`, the `classes` values or `linkTarget` change by value.
  * 1.11.0: LegacyHtml instances run their scripts one at a time, in document order, whichever was mounted or ready first.
  * 1.12.0: A LegacyHtml turn never holds up another instance (refill, unmount, failure; `HOLD_MS` for one not ready).
+ * 1.12.1: LegacyHtml neither runs nor waits for scripts a module browser never runs (`nomodule`, legacy `for`/`event`); a turn is bounded by `TURN_MS`; a replaced fill dispatches no event.
  */
-export const VERSION = '1.12.0';
+export const VERSION = '1.12.1';
 
 export { default as Button } from './Button.js';
 export { default as Notice } from './Notice.js';

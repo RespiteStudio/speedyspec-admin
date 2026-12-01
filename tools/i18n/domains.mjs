@@ -126,6 +126,8 @@ export const CORE_PAGE_PATHS = [
 	// Edit Site's Users (network/site-users.php).
 	'site/components/core/site-users.js',
 	'site/components/core/site-users/',
+	// Edit Site's Themes (network/site-themes.php, WP_MS_Themes_List_Table in site-themes-network).
+	'site/components/core/site-themes.js',
 	// A site admin's Delete Site (ms-delete-site.php).
 	'site/components/core/site-delete.js',
 	// The network admin's Users list and its delete confirmation (network/users.php, WP_MS_Users_List_Table, confirm_delete_users()).

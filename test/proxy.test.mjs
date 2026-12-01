@@ -1501,6 +1501,32 @@ test( 'a proxied write that can change the user\'s own capabilities forgets the 
 	}
 } );
 
+test( 'network extension writes forget the caller', async () => {
+	const original = sessionBodies[ COOKIE_A ];
+	try {
+		await withServer( { siteDir }, async ( port ) => {
+			const page = () => request( port, { url: '/components/core/options-general.js', headers: { cookie: COOKIE_A } } );
+			const write = ( url ) => request( port, { method: 'POST', url, headers: { cookie: COOKIE_A, 'content-length': '0', 'sec-fetch-dest': 'empty' } } );
+			assert.equal( ( await page() ).status, 200 );
+			// The network Plugins and Themes pages write with context=network in the route's query.
+			for ( const url of [ '/wp-json/wp-admin/v1/plugins/activate?context=network', '/wp-json/wp-admin/v1/network/themes/bulk?context=network' ] ) {
+				// WordPress now says otherwise, but the cached answer holds until the write.
+				sessionBodies[ COOKIE_A ] = { user: { id: 2 }, nonce: 'n', components: [] };
+				assert.equal( ( await page() ).status, 200, `${ url } cached` );
+				await write( url );
+				assertForbidden( await page(), url );
+				// And back: the next write forgets again.
+				sessionBodies[ COOKIE_A ] = original;
+				assertForbidden( await page(), `${ url } cached again` );
+				await write( url );
+				assert.equal( ( await page() ).status, 200, `${ url } again` );
+			}
+		} );
+	} finally {
+		sessionBodies[ COOKIE_A ] = original;
+	}
+} );
+
 test( 'the real site: every shared file for any signed-in user, page files only for those allowed', async () => {
 	const shared = JSON.parse( fs.readFileSync( path.join( realSiteDir, 'shared-files.json' ) ) ).files;
 	assert.ok( shared.includes( '/runtime/protected.js' ) );

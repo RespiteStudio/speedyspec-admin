@@ -305,8 +305,13 @@ const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.
  * caller's entry, so a match would change nothing; the granted user's cached entry stays stale
  * for at most its 30-second lifetime, as after a role change another administrator makes.
  *
- * It does not match admin-ajax.php: the classic plugin and update writes the screens still on the
- * legacy path send there (network/plugins.php, update-core.php), the classic editors' Ajax save
+ * The network Plugins, Themes, Add Plugins, Add Themes and file editor pages write through the
+ * same native routes, with `context=network` in the query (`wp-admin/v1/plugins*`,
+ * `wp-admin/v1/themes*`, `file-editor/save`, `wp-admin/v1/network/themes*`), so they are matched
+ * as the site's are, by the patterns above.
+ *
+ * It does not match admin-ajax.php: the classic update writes the screens still on the legacy
+ * path send there (update-core.php), the classic editors' Ajax save
  * (`edit-theme-plugin-file`) and the Customizer's `customize_save` (which can switch the theme)
  * carry their action in the body, which the proxy does not read. The cached entry's 30-second
  * lifetime bounds those.

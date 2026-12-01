@@ -135,6 +135,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/network-users-delete/',
 	// The network admin's Add User (network/user-new.php).
 	'site/components/core/network-user-new.js',
+	// The network admin's Themes list (network/themes.php, WP_MS_Themes_List_Table, updates.js on themes-network).
+	'site/components/core/network-themes.js',
+	'site/components/core/network-themes/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

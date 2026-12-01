@@ -5,7 +5,7 @@ import { adminRelative, redirectTarget } from '../../runtime/router.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import { SCREEN_ASSETS } from '../../kit/LegacyHtml.js';
 import { adminHref } from './dashboard-parts/links.js';
-import { DieError, failureText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, areaPath, contextRoute, failureText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 import { mountCodeEditor } from './file-editor/code-editor.js';
 import { canSave, dismissed, edited, editorState, failed, linted, lintShown, saved, saving, updateAnyway } from './file-editor/state.js';
 import FileEditorTree from './file-editor/tree.js';
@@ -25,6 +25,21 @@ const isObject = ( value ) => Boolean( value ) && typeof value === 'object' && !
 
 /** theme-plugin-editor.js's text for a save that failed without a message. */
 const saveFallback = () => __( 'An error occurred while saving your changes. Please try again. If the problem persists, you may need to manually update the file via FTP.', 'default' );
+
+/**
+ * The admin area an editor runs in, from its data's `context`: `network` for the network admin's
+ * copies (`network/theme-editor.php`, `network/plugin-editor.php`), else the site's. It decides
+ * the screen WordPress builds the page in (`theme-editor-network`, `plugin-editor-network`) and
+ * the editor's address (the file, relative to the admin). Pure.
+ *
+ * @param {object} data The page's data (`kind`, `context`).
+ * @return {{context: 'site'|'network', screenId: string, file: string}} The area.
+ */
+export function editorArea( data ) {
+	const context = data?.context === 'network' ? 'network' : 'site';
+	const base = data?.kind === 'plugin' ? 'plugin-editor' : 'theme-editor';
+	return { context, screenId: base + ( context === 'network' ? '-network' : '' ), file: areaPath( base + '.php', context ) };
+}
 
 /** Where a Go back path leads, as wp_admin_redirect_target() gives it: an admin path, or an absolute URL. Pure. */
 export const backTarget = ( path ) => ( typeof path === 'string' && /^https?:\/\//i.test( path ) ? { location: path } : { redirect: typeof path === 'string' ? path : '' } );
@@ -52,6 +67,12 @@ export const backTarget = ( path ) => ( typeof path === 'string' && /^https?:\/\
  *   opened from, which WordPress decides from the referer field the page sends with the router's
  *   page (the router's previous page), else to `goBack.path`; I understand posts the dismissal
  *   (`POST file-editor/warning`) and closes it.
+ *
+ * In the network admin (the data's `context` `network`, editorArea()) the page is the network's
+ * copy: Select opens the network's address, and the save and the dismissal carry
+ * `context=network` in their routes (contextRoute()), so that they run in the network admin, as
+ * the read did. The file list's and the parent link's addresses are WordPress's, the network's
+ * already.
  */
 export default {
 	name: 'FileEditor',
@@ -64,8 +85,9 @@ export default {
 	setup( props, { emit } ) {
 		const { pageFailed } = usePageChrome( props );
 		const kind = computed( () => ( props.data?.kind === 'plugin' ? 'plugin' : 'theme' ) );
-		const screen = computed( () => ( kind.value === 'plugin' ? 'plugin-editor.php' : 'theme-editor.php' ) );
-		const { router, speak, where, say, follow } = usePageActions( { pathname: '/wp-admin/' + screen.value } );
+		// The admin the page runs in (editorArea()), from the data shown.
+		const area = computed( () => editorArea( props.data ) );
+		const { router, speak, where, say, follow } = usePageActions( { pathname: '/wp-admin/' + area.value.file } );
 		const pageState = inject( 'pageState', null );
 		const screenAssets = inject( SCREEN_ASSETS, null );
 		// `wp.codeEditor`, which tests provide; undefined is the window's.
@@ -150,7 +172,7 @@ export default {
 			update( saving( state.value ) );
 			editor.setReadOnly( true );
 			try {
-				const answer = await api.post( SAVE_ROUTE, { ...save.value.request, newcontent } );
+				const answer = await api.post( contextRoute( SAVE_ROUTE, area.value.context ), { ...save.value.request, newcontent } );
 				update( saved( { ...state.value, content: newcontent }, answer ) );
 				speak( state.value.notice?.text ?? '' );
 				emit( 'saved', answer );
@@ -190,7 +212,7 @@ export default {
 
 		function select() {
 			const name = selector.value?.name === 'plugin' ? 'plugin' : 'theme';
-			open( screen.value + '?' + new URLSearchParams( { [ name ]: chosen.value } ).toString() );
+			open( area.value.file + '?' + new URLSearchParams( { [ name ]: chosen.value } ).toString() );
 		}
 
 		const docChoice = ref( '' );
@@ -247,7 +269,7 @@ export default {
 				return;
 			}
 			try {
-				await api.post( WARNING_ROUTE, request );
+				await api.post( contextRoute( WARNING_ROUTE, area.value.context ), request );
 			} catch ( error ) {
 				console.warn( 'The warning could not be dismissed.', error );
 				await say( failureText( error ), { focus: false } );

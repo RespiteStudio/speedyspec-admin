@@ -76,6 +76,19 @@ export function contextRoute( route, context ) {
 	return route + ( route.includes( '?' ) ? '&' : '?' ) + 'context=' + context;
 }
 
+/**
+ * A file of the admin in an admin context, relative to the admin: under `network/` or `user/`
+ * for those contexts, as it is for the site's. Pure. Additive, beside contextRoute(): the
+ * address of a page that serves more than one area (the file editors).
+ *
+ * @param {string}                  file    The file, e.g. `theme-editor.php`.
+ * @param {'site'|'network'|'user'} context The admin context of the page. Default `site`.
+ * @return {string} The file in its area, e.g. `network/theme-editor.php`.
+ */
+export function areaPath( file, context = 'site' ) {
+	return ( context === 'network' || context === 'user' ? context + '/' : '' ) + file;
+}
+
 /** Appends `value` to `params` under `name`, a list as `name[]` and an object as `name[key]`. */
 function appendParam( params, name, value ) {
 	if ( value === null || value === undefined ) {

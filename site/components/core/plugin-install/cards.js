@@ -23,8 +23,16 @@ const count = ( value ) => ( Number.isInteger( value ) && value > 0 ? Math.min( 
 const SLUG = /^[A-Za-z0-9_-]+$/;
 const STATUSES = [ 'untested', 'incompatible', 'compatible' ];
 
-/** The classic address of a plugin's information (the Thickbox link's, without its frame size). Pure. */
-export const informationPath = ( slug ) => 'plugin-install.php?tab=plugin-information&plugin=' + encodeURIComponent( slug );
+/**
+ * The classic address of a plugin's information (the Thickbox link's, without its frame size), on
+ * the page of the admin context (the network admin's `network/plugin-install.php`, or the site's).
+ * Pure.
+ *
+ * @param {string} slug      The plugin's slug.
+ * @param {string} [context] The page's admin context. Default `site`.
+ * @return {string} The admin path.
+ */
+export const informationPath = ( slug, context = 'site' ) => ( context === 'network' ? 'network/' : '' ) + 'plugin-install.php?tab=plugin-information&plugin=' + encodeURIComponent( slug );
 
 /**
  * The state of a card's button while a job runs, as updates.js draws it: the classes, the text
@@ -93,6 +101,7 @@ const Card = {
 	props: {
 		card: { type: Object, required: true },
 		state: { type: Object, default: null },
+		context: { type: String, default: 'site' },
 	},
 	emits: [ 'act', 'details', 'dismiss' ],
 	setup( props, { emit } ) {
@@ -133,7 +142,7 @@ const Card = {
 			hasButton: computed( () => Boolean( props.card.button && typeof props.card.button === 'object' ) ),
 			failure: computed( () => ( typeof props.state?.message === 'string' && props.state.message !== '' ? props.state : null ) ),
 			slugClass: computed( () => 'plugin-card-' + text( props.card.slug ).replace( /[^A-Za-z0-9_-]/g, '' ) ),
-			detailsHref: ( slug ) => adminHref( informationPath( slug ) ),
+			detailsHref: ( slug ) => adminHref( informationPath( slug, props.context ) ),
 			moreAbout: ( value ) => sprintf( __( 'More information about %s', 'default' ), value ),
 			openDetails,
 			press,
@@ -191,7 +200,8 @@ const Card = {
  * The list of cards: `#the-list` (`data-wp-lists="list:plugin-install"`) with each card, or the
  * text without cards (`noItems`: the API's error as the classic error notice with Try Again when
  * `apiError`). Props: `cards`, `states` (each card's job step by slug: `{ phase, kind, message }`),
- * `noItems`, `apiError`. Emits `act( card )`, `details( slug )`,
+ * `noItems`, `apiError`, `context` (the page's admin context: the information links are its
+ * page's). Emits `act( card )`, `details( slug )`,
  * `dismiss( card )` and `retry`.
  */
 export default {
@@ -202,6 +212,7 @@ export default {
 		states: { type: Object, default: () => ( {} ) },
 		noItems: { type: String, default: '' },
 		apiError: { type: Boolean, default: false },
+		context: { type: String, default: 'site' },
 	},
 	emits: [ 'act', 'details', 'dismiss', 'retry' ],
 	setup( props ) {
@@ -212,8 +223,8 @@ export default {
 		<div id="the-list" data-wp-lists="list:plugin-install">
 			<template v-if="runs.length > 0">
 				<template v-for="( run, index ) in runs" :key="index">
-					<div v-if="run.group" class="plugin-group"><h3>{{ run.group }}</h3><div class="plugin-items"><Card v-for="item in run.cards" :key="item.slug" :card="item" :state="states[ item.slug ] ?? null" @act="$emit( 'act', $event )" @details="$emit( 'details', $event )" @dismiss="$emit( 'dismiss', $event )" /></div></div>
-					<template v-else><Card v-for="item in run.cards" :key="item.slug" :card="item" :state="states[ item.slug ] ?? null" @act="$emit( 'act', $event )" @details="$emit( 'details', $event )" @dismiss="$emit( 'dismiss', $event )" /></template>
+					<div v-if="run.group" class="plugin-group"><h3>{{ run.group }}</h3><div class="plugin-items"><Card v-for="item in run.cards" :key="item.slug" :card="item" :state="states[ item.slug ] ?? null" :context="context" @act="$emit( 'act', $event )" @details="$emit( 'details', $event )" @dismiss="$emit( 'dismiss', $event )" /></div></div>
+					<template v-else><Card v-for="item in run.cards" :key="item.slug" :card="item" :state="states[ item.slug ] ?? null" :context="context" @act="$emit( 'act', $event )" @details="$emit( 'details', $event )" @dismiss="$emit( 'dismiss', $event )" /></template>
 				</template>
 			</template>
 			<div v-else-if="apiError" class="notice notice-error inline"><p><InlineMarkup :html="noItems" /></p><p class="hide-if-no-js"><button type="button" class="button try-again" @click="$emit( 'retry' )">{{ $__( 'Try Again', 'default' ) }}</button></p></div>

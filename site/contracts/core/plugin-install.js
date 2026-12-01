@@ -2,7 +2,8 @@
  * Contract of Add Plugins (`plugin-install.php`, its tabs, its upload form and the plugin
  * information address `plugin-install.php?tab=plugin-information&plugin=…`).
  *
- * `data` is the page's router data (wp_admin_get_plugin_install()): `context` (`site`), the page's
+ * `data` is the page's router data (wp_admin_get_plugin_install()): `context` (`site`, or
+ * `network` for the network admin's copy, `network/plugin-install.php`, 1.3.0), the page's
  * `query` (`tab`, `s`, `type`, `paged`, `user`; sent back as `query` with each write), the document
  * `title`, the `tab` shown, `information` (`{ slug, section }` for the information address, else
  * null), the hidden `headings` (`views`, `pagination`, `list`), the `intro` above the tabs (inline
@@ -54,6 +55,18 @@
  *   complete if you navigate away from this page." (1.1.0): on `beforeunload`, and through the
  *   page host's `pageState` (dirty, and the leave warning the router asks before it navigates).
  *
+ * With `context` `network` (1.3.0) the page is the network admin's Add Plugins: its screen ID is
+ * `plugin-install-network` and its address `/wp-admin/network/plugin-install.php` (the toggle, the
+ * live search, Favorites and the information links are the network's); the routes it builds itself
+ * (`plugins/upload`, `plugins/upload/{package}`, `plugins/information`, `plugins/favorites-user`)
+ * carry `context=network`; the requests WordPress gives (the cards', the dialog footer's, the
+ * upload's complete actions) carry it already, and the paths it gives (the tabs, the pagination,
+ * the popular tags, Go to Plugin Installer) are the network's. An installed plugin's button is
+ * Network Activate (`action` `activate`): its request is the network Plugins list's (`plugins/
+ * activate?context=network` with `screen: 'plugins'` in its body), posted as given, without the
+ * page's `screen` and `query`, and its answer (that list with `activate=true`) is followed, on a
+ * card as from the dialog's footer.
+ *
  * `page` is the router's page. The page host renders the page title as the top-level heading; an
  * implementation renders none of its own. Plugin hook output (`tabHtml`, `upload.hooksHtml`,
  * `viewsHtml`, each card's `actionsHtml`, the comparison's `tableHtml`/`actionsHtml` and the
@@ -69,7 +82,8 @@ export default {
 	id: 'core/plugin-install',
 	// 1.1.0: the live search opens in place, and leaving with package jobs asks first.
 	// 1.2.0: plugin output's relative links open through the router's one link rule.
-	version: '1.2.0',
+	// 1.3.0: the page runs in the network admin from its data's `context`, with Network Activate as a request.
+	version: '1.3.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {

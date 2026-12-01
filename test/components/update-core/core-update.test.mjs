@@ -123,6 +123,16 @@ test( 'success follows: the log, WordPress updated successfully. and the welcome
 	expect( record.order ).toEqual( [ [ 'follow', null ] ] );
 } );
 
+test( 'success follows a location: an About screen out of the admin (redirect null, its URL in location) is followed as WordPress gives it', async () => {
+	const record = host();
+	const answer = successAnswer( { redirect: null, location: 'http://admin.example.org/wp-admin/network/about.php?updated' } );
+	api.respondWith( async () => answer );
+	const wrapper = await mountUpdateCore( updateCoreData(), record );
+	await updateButton( wrapper ).trigger( 'click' );
+	await settle();
+	expect( record.followed ).toEqual( [ answer ] );
+} );
+
 test( 'reinstall: Re-install sends reinstall true; download_failed shows its message and Installation failed.', async () => {
 	api.respondWith( async () => {
 		throw apiError( 'Download failed.', 400, 'download_failed', { status: 400, failed: 'Installation failed.', log: [] } );

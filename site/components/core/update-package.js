@@ -67,8 +67,11 @@ export const scrapeOf = ( scrape ) => {
  *   with updates.js's events: the bulk skin's per-item view (`bulk`), or each item's upgrader lines
  *   (`single`); then the complete actions (the last answer's for `bulk`, the data's after a success
  *   or a failure for `single`).
- * - An install shows the installer's success text, Activate (its request, the answer's plugin or the
- *   theme's) and a theme's Live Preview, then the complete actions; an error shows its message.
+ * - An install shows the installer's success text and the actions whose labels WordPress gives:
+ *   a plugin's Activate (its request with the answer's plugin; in the network admin, Network
+ *   Activate opens the answer's `activate.networkPath`, classic's link), a theme's Live Preview and
+ *   Activate (from the answer), or in the network admin its Network Enable (the label's path); then
+ *   the complete actions; an error shows its message.
  * - An upload shows the upload's result as Add Plugins and Add Themes do (package-parts/upload-flow.js):
  *   the log and its actions, or the overwrite comparison with Replace and Cancel.
  * - A reactivation shows `update.php`'s success text, or its failure text and the error output in a
@@ -187,7 +190,9 @@ export default {
 			job.value = null;
 		}
 
-		// An install's Activate (and a theme's Live Preview), from the answer.
+		// An install's actions, from the labels WordPress gives and the answer: a plugin's Activate (its
+		// request, or in the network admin the answer's `networkPath`, classic's link); a theme's Live
+		// Preview and Activate, or in the network admin its Network Enable. Only the labels given show.
 		const installActions = computed( () => {
 			const answer = job.value?.phase === 'done' ? job.value.answer : null;
 			const labels = props.data?.labels?.install ?? {};
@@ -196,18 +201,29 @@ export default {
 			}
 			const actions = [];
 			if ( type.value === 'theme' ) {
-				if ( typeof answer.customize?.path === 'string' && answer.customize.path !== '' ) {
-					actions.push( { key: 'preview', label: text( labels.preview?.label ), path: answer.customize.path } );
+				if ( text( labels.preview?.label ) !== '' && typeof answer.customize?.path === 'string' && answer.customize.path !== '' ) {
+					actions.push( { key: 'preview', label: labels.preview.label, path: answer.customize.path } );
 				}
-				if ( routeOf( answer.activate?.request ) !== '' ) {
-					actions.push( { key: 'activate', label: text( labels.activate?.label ), request: answer.activate.request } );
+				if ( text( labels.activate?.label ) !== '' && routeOf( answer.activate?.request ) !== '' ) {
+					actions.push( { key: 'activate', label: labels.activate.label, request: answer.activate.request } );
 				}
-			} else if ( answer.activate?.allowed === true && routeOf( labels.activate?.request ) !== '' && text( answer.plugin ) !== '' ) {
+				if ( text( labels.networkEnable?.label ) !== '' && text( labels.networkEnable.path ) !== '' ) {
+					actions.push( { key: 'network_enable', label: labels.networkEnable.label, path: labels.networkEnable.path } );
+				}
+			} else if ( answer.activate?.allowed === true && text( answer.plugin ) !== '' && labels.activate ) {
+				const key = text( labels.activate.key ) || 'activate_plugin';
 				const request = labels.activate.request;
-				actions.push( { key: text( labels.activate.key ) || 'activate_plugin', label: text( labels.activate.label ), request: { ...request, body: { ...body( request ), plugin: answer.plugin } } } );
+				if ( routeOf( request ) !== '' ) {
+					actions.push( { key, label: text( labels.activate.label ), request: { ...request, body: { ...body( request ), plugin: answer.plugin } } } );
+				} else if ( key === 'network_activate' && text( answer.activate.networkPath ) !== '' ) {
+					actions.push( { key, label: text( labels.activate.label ), path: answer.activate.networkPath } );
+				}
 			}
 			return actions;
 		} );
+		// Classic's classes: Live Preview's, a plain link for Network Enable, else a primary button.
+		const INSTALL_CLASSES = { preview: 'hide-if-no-customize load-customize', network_enable: null };
+		const installClass = ( action ) => ( Object.hasOwn( INSTALL_CLASSES, action.key ) ? INSTALL_CLASSES[ action.key ] : 'button button-primary' );
 
 		async function runAction( action ) {
 			if ( action?.request ) {
@@ -234,7 +250,7 @@ export default {
 		onBeforeUnmount( reset );
 
 		return {
-			pageFailed, brokenText, view, type, updateRun, singleItem, singleActions, job, installActions, runAction,
+			pageFailed, brokenText, view, type, updateRun, singleItem, singleActions, job, installActions, installClass, runAction,
 			hrefOf: ( action ) => adminHref( action?.path, where() ?? undefined ),
 			openAction: ( action ) => runAction( action ),
 			jobMessage: computed( () => ( job.value?.phase === 'failed' ? failureText( job.value.error ) : '' ) ),
@@ -272,7 +288,7 @@ export default {
 					<p v-if="job.phase === 'running'"><span class="spinner is-active"></span></p>
 					<template v-else-if="job.phase === 'done'">
 						<p>{{ data.labels?.install?.success }}</p>
-						<p v-if="installActions.length > 0"><template v-for="( action, index ) in installActions" :key="action.key"><template v-if="index > 0">{{ ' ' }}</template><a :class="action.key === 'preview' ? 'hide-if-no-customize load-customize' : 'button button-primary'" :href="action.request ? '#' : hrefOf( action )" target="_parent" @click.prevent="runAction( action )">{{ action.label }}</a></template></p>
+						<p v-if="installActions.length > 0"><template v-for="( action, index ) in installActions" :key="action.key"><template v-if="index > 0">{{ ' ' }}</template><a :class="installClass( action )" :href="action.request ? '#' : hrefOf( action )" target="_parent" @click.prevent="runAction( action )">{{ action.label }}</a></template></p>
 					</template>
 					<template v-else-if="job.phase === 'failed'">
 						<p v-for="( line, index ) in jobLog" :key="index"><InlineMarkup :html="line" /></p>
@@ -294,7 +310,7 @@ export default {
 					<p v-if="job.phase === 'done'">{{ data.labels?.reactivate?.success }}</p>
 					<template v-else-if="job.error?.code === 'plugin_activation_fatal'">
 						<p>{{ data.labels?.reactivate?.failure }}</p>
-						<iframe v-if="scrapePath" :src="scrapePath" sandbox="" :title="data.labels?.reactivate?.frameTitle ?? ''" style="border:0" width="100%" height="70px"></iframe>
+						<iframe v-if="scrapePath" :src="scrapePath" sandbox="" :title="data.labels?.reactivate?.frameTitle ?? ''" style="border:0" width="100%" height="70"></iframe>
 					</template>
 					<p v-else>{{ jobMessage }}</p>
 				</div>

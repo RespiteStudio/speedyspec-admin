@@ -10,13 +10,15 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 /** `value` as HTML text: what esc_html() gives. Pure. */
 export const escapeHtml = ( value ) => text( value ).replace( /[&<>"']/g, ( character ) => ESCAPES[ character ] );
 
-/** The complete actions that are links: `{ label, path|url }`. Pure. */
+/** The complete actions that are links: `{ label, path|url, ariaLabel }`. Pure. */
 export const linksOf = ( actions ) => list( actions ).filter( ( action ) => typeof action?.label === 'string' && ( typeof action.path === 'string' || typeof action.url === 'string' ) );
 
 /**
  * A run's complete actions as the skins' bulk_footer() prints them: one paragraph of links joined by
  * " | ". A link with a `path` (relative to the admin, `hrefOf()` gives its address) emits
  * `navigate( action )`, for the page to open through the router; one with a `url` is a plain link.
+ * A link's `ariaLabel` (the skin's screen reader text, e.g. `Activate “<theme>”`) is its
+ * `aria-label`, so that a screen reader names it as classic's.
  */
 export const CompleteActions = {
 	name: 'UpdateCompleteActions',
@@ -29,6 +31,7 @@ export const CompleteActions = {
 		return {
 			links: computed( () => linksOf( props.actions ) ),
 			href: ( action ) => ( typeof action.path === 'string' ? props.hrefOf( action ) : action.url ),
+			ariaOf: ( action ) => ( text( action.ariaLabel ) !== '' ? action.ariaLabel : null ),
 			open: ( action, event ) => {
 				if ( typeof action.path !== 'string' ) {
 					return;
@@ -38,7 +41,7 @@ export const CompleteActions = {
 			},
 		};
 	},
-	template: '<p v-if="links.length > 0"><template v-for="( action, index ) in links" :key="index"><template v-if="index > 0"> | </template><a :href="href( action )" target="_parent" @click="open( action, $event )">{{ action.label }}</a></template></p>',
+	template: '<p v-if="links.length > 0"><template v-for="( action, index ) in links" :key="index"><template v-if="index > 0"> | </template><a :href="href( action )" target="_parent" :aria-label="ariaOf( action )" @click="open( action, $event )">{{ action.label }}</a></template></p>',
 };
 
 /**

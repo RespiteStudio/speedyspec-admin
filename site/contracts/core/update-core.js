@@ -22,7 +22,8 @@
  * `selectAll`, `empty`, `items` (`{ id, name, language, markup, checked, deferred, checkboxId,
  * selectLabel }`) and its `request`. `labels`: `noneSelected` (`plugins`, `themes`), `run` (the
  * bulk skins' and the language pack upgrader's strings by section) and `completeActions` (by
- * section, `{ label, path, url }`).
+ * section, `{ label, path, url, ariaLabel }`, `ariaLabel` the skin's screen reader text, the
+ * link's `aria-label`, or null).
  *
  * WordPress decides which offers show and in what order, their texts, their buttons and the
  * requests they send, the auto-update status and its switch, the last-checked line and Check
@@ -36,8 +37,9 @@
  *   core/filesystem-credentials with the answer's `form`: submitted, the request is sent again with
  *   the fields as one `credentials` object (its `version` and `locale` stay in the body, as
  *   classic's hidden fields); cancelled, "Update canceled." is spoken and the page is as before. A
- *   success shows the answer's `log`, then its `messages`, then follows its `redirect`; an error
- *   shows its `data.log`, its message, then its `data.failed` when there is one.
+ *   success shows the answer's `log`, then its `messages`, then follows the About screen it gives:
+ *   `redirect` (relative to the admin), or out of the admin `location` (its URL); an error shows
+ *   its `data.log`, its message, then its `data.failed` when there is one.
  * - Hide this update and Bring back this update (`dismiss`, `undismiss`) post their request and
  *   follow the answer; Show hidden updates toggles the hidden list, as dismissed_updates()'s script.
  * - The auto-update switch posts its request and follows the answer.

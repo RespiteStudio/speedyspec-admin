@@ -65,7 +65,7 @@ export const upgradePluginData = ( over = {} ) => actionData( 'upgrade-plugin', 
 } );
 
 /** `activate-plugin`. */
-export const reactivateData = ( over = {} ) => actionData( 'activate-plugin', 'plugin', 'reactivate', 'Plugin Reactivation', [ job( E2E_FILE, 'E2E Test Plugin', 'plugins/reactivate', { plugin: E2E_FILE } ) ], {
+export const reactivateData = ( over = {} ) => actionData( 'activate-plugin', 'plugin', 'reactivate', 'Plugin Reactivation', [ job( E2E_FILE, 'E2E Test Plugin', 'plugins/reactivate', { plugin: E2E_FILE, nonce: 'abc' } ) ], {
 	labels: { ...BASE.labels, reactivate: { success: 'Plugin reactivated successfully.', failure: 'Plugin failed to reactivate due to a fatal error.', frameTitle: 'Plugin Reactivation' } },
 	...over,
 } );
@@ -75,6 +75,18 @@ export const installPluginData = ( over = {} ) => actionData( 'install-plugin', 
 	labels: { ...BASE.labels, install: { success: 'Plugin installed successfully.', activate: { key: 'activate_plugin', label: 'Activate Plugin', request: { method: 'POST', path: 'plugins/activate', body: { screen: 'plugins' } } } } },
 	completeActions: [ link( 'plugins_page', 'Go to Plugin Installer', 'plugin-install.php' ) ],
 	failedActions: [ link( 'plugins_page', 'Go to Plugin Installer', 'plugin-install.php' ) ],
+	...over,
+} );
+
+/** `install-plugin` in the network admin: Network Activate with no request (the answer's `networkPath` opens). */
+export const installPluginNetworkData = ( over = {} ) => installPluginData( {
+	labels: { ...BASE.labels, install: { success: 'Plugin installed successfully.', activate: { key: 'network_activate', label: 'Network Activate', request: null } } },
+	...over,
+} );
+
+/** `install-theme` in the network admin: Network Enable only. */
+export const installThemeNetworkData = ( over = {} ) => installThemeData( {
+	labels: { ...BASE.labels, install: { success: 'Theme installed successfully.', networkEnable: { label: 'Network Enable', path: 'network/themes.php?action=enable&theme=e2e-test-theme&_wpnonce=abc' } } },
 	...over,
 } );
 

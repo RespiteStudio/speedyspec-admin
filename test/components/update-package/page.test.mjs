@@ -77,6 +77,18 @@ test( 'auto start: a complete action opens its path through the router', async (
 	expect( wrapper.record.navigated ).toEqual( [ '/wp-admin/plugins.php' ] );
 } );
 
+test( 'a11y: a complete action with WordPress\'s screen reader text (ariaLabel) names its link with it; one without has no aria-label', async () => {
+	api.respondWith( async () => pluginAnswer() );
+	const wrapper = await mountUpdatePackage( upgradePluginData( {
+		completeActions: [
+			{ key: 'activate', label: 'Activate', path: 'themes.php?action=activate&stylesheet=e2e-test-theme&_wpnonce=abc', url: null, ariaLabel: 'Activate “E2E Test Theme”' },
+			{ key: 'themes_page', label: 'Go to Themes page', path: 'themes.php', url: null, ariaLabel: null },
+		],
+	} ) );
+	const links = page( wrapper ).findAll( 'a' ).filter( ( a ) => [ 'Activate', 'Go to Themes page' ].includes( a.text() ) );
+	expect( links.map( ( a ) => [ a.text(), a.attributes( 'aria-label' ) ?? null ] ) ).toEqual( [ [ 'Activate', 'Activate “E2E Test Theme”' ], [ 'Go to Themes page', null ] ] );
+} );
+
 test( 'auto start: a failed single update shows its log, its message and the failed actions (no Activate Plugin)', async () => {
 	api.respondWith( async () => {
 		throw apiError( 'Fixture: no such package.', 500, 'plugin_update_failed', { status: 500, log: [ 'Downloading update from <span class="code pre">detached-fixture://missing</span>&#8230;' ] } );

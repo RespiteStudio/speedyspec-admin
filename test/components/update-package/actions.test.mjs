@@ -8,7 +8,7 @@ import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import {
-	E2E_FILE, apiError, credentialsError, installPluginData, installThemeData, lines, loadContracts, mountUpdatePackage, reactivateData, settle, uploadAnswer, uploadPluginData, uploadThemeAnswer, uploadThemeData,
+	E2E_FILE, apiError, credentialsError, host, installPluginData, installPluginNetworkData, installThemeData, installThemeNetworkData, lines, loadContracts, mountUpdatePackage, reactivateData, settle, uploadAnswer, uploadPluginData, uploadThemeAnswer, uploadThemeData,
 } from './data.mjs';
 
 const stopNavigation = ( event ) => event.preventDefault();
@@ -48,7 +48,7 @@ test( 'install-plugin: Activate Plugin posts the activation of the installed fil
 	expect( wrapper.record.followed ).toEqual( [ { redirect: 'plugins.php?activate=true', location: null } ] );
 } );
 
-test( 'install-plugin: on a network the label WordPress gives, Network Activate, posts the same activation', async () => {
+test( 'install-plugin: in a site admin of a network the label WordPress gives, Network Activate, posts the same activation (classic\'s relative link lands on the site\'s plugins.php)', async () => {
 	api.respondWith( async ( method, route ) => ( route.endsWith( 'plugins/install' )
 		? { slug: 'e2e-test-plugin', pluginName: 'E2E Test Plugin', plugin: E2E_FILE, activate: { allowed: true, reason: null } }
 		: { redirect: 'network/plugins.php?activate=true', location: null } ) );
@@ -59,6 +59,31 @@ test( 'install-plugin: on a network the label WordPress gives, Network Activate,
 	await linkNamed( wrapper, 'Network Activate' ).trigger( 'click' );
 	await settle();
 	expect( api.calls.at( -1 ) ).toEqual( { method: 'POST', route: 'wp-admin/v1/plugins/activate', payload: { screen: 'plugins', plugin: E2E_FILE } } );
+} );
+
+test( 'install-plugin: in the network admin Network Activate (no request) opens the answer\'s networkPath, classic\'s network/plugins.php link, and posts nothing', async () => {
+	const networkPath = 'network/plugins.php?action=activate&networkwide=1&plugin=e2e-test-plugin%2Fe2e-test-plugin.php&_wpnonce=abc';
+	api.respondWith( async () => ( { slug: 'e2e-test-plugin', pluginName: 'E2E Test Plugin', plugin: E2E_FILE, activate: { allowed: true, reason: null, networkPath } } ) );
+	const wrapper = await mountUpdatePackage( installPluginNetworkData(), host( { origin: 'http://localhost', pathname: '/wp-admin/network/update.php', search: '' } ) );
+	expect( lines( page( wrapper ) ) ).toEqual( [ 'Plugin installed successfully.', 'Network Activate', 'Go to Plugin Installer' ] );
+	const button = linkNamed( wrapper, 'Network Activate' );
+	expect( button.attributes( 'href' ) ).toBe( '/wp-admin/' + networkPath );
+	await button.trigger( 'click' );
+	await settle();
+	expect( wrapper.record.navigated ).toEqual( [ '/wp-admin/' + networkPath ] );
+	expect( api.calls.map( ( call ) => call.route ) ).toEqual( [ 'wp-admin/v1/plugins/install' ] );
+} );
+
+test( 'install-plugin: in the network admin no Network Activate without the answer\'s networkPath, or when the answer does not allow it', async () => {
+	api.respondWith( async () => ( { slug: 'e2e-test-plugin', pluginName: 'E2E Test Plugin', plugin: E2E_FILE, activate: { allowed: true, reason: null, networkPath: null } } ) );
+	let wrapper = await mountUpdatePackage( installPluginNetworkData() );
+	expect( lines( page( wrapper ) ) ).toEqual( [ 'Plugin installed successfully.', 'Go to Plugin Installer' ] );
+	wrapper.unmount();
+
+	api.reset();
+	api.respondWith( async () => ( { slug: 'e2e-test-plugin', pluginName: 'E2E Test Plugin', plugin: E2E_FILE, activate: { allowed: false, reason: 'No.', networkPath: 'network/plugins.php?x=1' } } ) );
+	wrapper = await mountUpdatePackage( installPluginNetworkData() );
+	expect( lines( page( wrapper ) ) ).toEqual( [ 'Plugin installed successfully.', 'Go to Plugin Installer' ] );
 } );
 
 test( 'install-plugin: no Activate Plugin when the answer offers none; a failure shows its message and the actions', async () => {
@@ -88,6 +113,19 @@ test( 'install-theme: Live Preview and Activate from the answer, then Go to Them
 	expect( wrapper.record.followed ).toEqual( [ { redirect: 'themes.php?activated=true', location: null } ] );
 	await linkNamed( wrapper, 'Live Preview' ).trigger( 'click' );
 	expect( wrapper.record.navigated ).toEqual( [ '/wp-admin/customize.php?theme=e2e-test-theme' ] );
+} );
+
+test( 'install-theme: in the network admin only the labels given show: Network Enable opens its path; no Live Preview or Activate though the answer has them', async () => {
+	const activate = { method: 'POST', route: 'themes/activate', body: { stylesheet: 'e2e-test-theme' } };
+	api.respondWith( async () => ( { slug: 'e2e-test-theme', themeName: 'E2E Test Theme', activate: { request: activate }, customize: { path: 'customize.php?theme=e2e-test-theme' }, blockTheme: false } ) );
+	const wrapper = await mountUpdatePackage( installThemeNetworkData(), host( { origin: 'http://localhost', pathname: '/wp-admin/network/update.php', search: '' } ) );
+	expect( lines( page( wrapper ) ) ).toEqual( [ 'Theme installed successfully.', 'Network Enable', 'Go to Theme Installer' ] );
+	const enable = linkNamed( wrapper, 'Network Enable' );
+	expect( enable.attributes( 'class' ) ?? '' ).toBe( '' );
+	await enable.trigger( 'click' );
+	await settle();
+	expect( wrapper.record.navigated ).toEqual( [ '/wp-admin/network/themes.php?action=enable&theme=e2e-test-theme&_wpnonce=abc' ] );
+	expect( api.calls.map( ( call ) => call.route ) ).toEqual( [ 'wp-admin/v1/themes/install' ] );
 } );
 
 test( 'upload: the package route with the overwrite, then the result as Add Plugins shows it: its heading, its log and its actions', async () => {
@@ -152,7 +190,7 @@ test( 'upload-theme: the result\'s Activate posts the answer\'s request', async 
 test( 'reactivate: the reactivation route, then update.php\'s success text', async () => {
 	api.respondWith( async () => ( { reactivated: true } ) );
 	const wrapper = await mountUpdatePackage( reactivateData() );
-	expect( api.calls ).toEqual( [ { method: 'POST', route: 'wp-admin/v1/plugins/reactivate', payload: { plugin: E2E_FILE } } ] );
+	expect( api.calls ).toEqual( [ { method: 'POST', route: 'wp-admin/v1/plugins/reactivate', payload: { plugin: E2E_FILE, nonce: 'abc' } } ] );
 	expect( lines( page( wrapper ) ) ).toEqual( [ 'Plugin reactivated successfully.' ] );
 	expect( page( wrapper ).find( 'iframe' ).exists() ).toBe( false );
 } );
@@ -166,6 +204,7 @@ test( 'fatal: a reactivation that fatally fails shows update.php\'s failure text
 	const frame = page( wrapper ).find( 'iframe' );
 	expect( frame.attributes( 'sandbox' ) ).toBe( '' );
 	expect( frame.attributes( 'title' ) ).toBe( 'Plugin Reactivation' );
+	expect( frame.attributes( 'height' ) ).toBe( '70' );
 	expect( frame.attributes( 'src' ) ).toBe( '/wp-admin/plugins.php?action=error_scrape&plugin=a%2Fa.php&_wpnonce=abc' );
 	expect( wrapper.record.followed ).toEqual( [] );
 } );

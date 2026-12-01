@@ -129,11 +129,14 @@ before( async () => {
 			if ( req.url.startsWith( '/wp-json/wp-admin/v1/sites' ) ) {
 				sitesCalls++;
 				res.setHeader( 'Content-Type', 'application/json' );
-				// sitesBodyFor may answer { status, body }, e.g. WordPress's 401 to a cookie without a nonce.
+				// sitesBodyFor may answer { status, body }, e.g. WordPress's 401 to a cookie without a nonce, or a
+				// promise of either, which holds the answer until the test settles it.
 				const answer = sitesBodyFor ? sitesBodyFor( req.headers.cookie, req.url, req.headers ) : sitesBody;
-				const { status = 200, body } = typeof answer === 'object' && answer !== null ? answer : { body: answer };
-				res.statusCode = status;
-				return setTimeout( () => res.end( body ), sitesDelay );
+				return Promise.resolve( answer ).then( ( settled ) => {
+					const { status = 200, body } = typeof settled === 'object' && settled !== null ? settled : { body: settled };
+					res.statusCode = status;
+					setTimeout( () => res.end( body ), sitesDelay );
+				} );
 			}
 			hits++;
 			if ( req.url.includes( '/slow-redirect' ) ) {
@@ -836,16 +839,38 @@ test( 'a nonce lookup never waits on a cookie-only lookup of the same unknown si
 	const server = createServer( { proxySecret: SECRET, upstream: `http://127.0.0.1:${proxy.upPort}`, siteDir } );
 	t.after( () => {
 		sitesBodyFor = null;
-		sitesDelay = 0;
 		return close( server );
 	} );
 	const port = await listen( server );
-	sitesBodyFor = sitesForNonceOnly;
-	sitesDelay = 120;
+	// The cookie-only lookup's answer is held until the nonce request has reached the proxy, so the two overlap
+	// whatever the timing; the nonce lookup's own answer is not held.
+	let cookieOnlyAsked;
+	const cookieOnlyInFlight = new Promise( ( resolve ) => {
+		cookieOnlyAsked = resolve;
+	} );
+	let releaseCookieOnly;
+	const cookieOnlyAnswer = new Promise( ( resolve ) => {
+		releaseCookieOnly = resolve;
+	} );
+	sitesBodyFor = ( cookie, url, headers ) => {
+		const answer = sitesForNonceOnly( cookie, url, headers );
+		if ( headers[ 'x-wp-nonce' ] ) {
+			return answer;
+		}
+		cookieOnlyAsked();
+		return cookieOnlyAnswer.then( () => answer );
+	};
+	// The proxy's own request handler runs first and, synchronously, either joins the lookup in flight or starts
+	// its own; only then is the held answer released.
+	server.on( 'request', ( req ) => {
+		if ( req.headers[ 'x-wp-nonce' ] ) {
+			releaseCookieOnly();
+		}
+	} );
 	sitesCalls = 0;
 	// The shell's site-info fetch carries the cookie only; the router's, sent while it is in flight, the nonce too.
 	const cookieOnly = request( port, { url: '/sites/7/wp-json/?_fields=name', headers: { cookie: 'u=super' } } );
-	await sleep( 40 );
+	await cookieOnlyInFlight;
 	const router = await request( port, { url: '/sites/7/wp-json/wp-admin/v1/router?path=import.php', headers: { cookie: 'u=super', 'x-wp-nonce': 'n' } } );
 	assert.equal( ( await cookieOnly ).status, 404 );
 	assert.equal( router.status, 200 );

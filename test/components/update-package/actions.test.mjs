@@ -1,14 +1,14 @@
 /** @jest-environment jsdom */
 // The update.php actions that are not updates (core/update-package): an install's success text,
 // Activate and Live Preview from the answer, and the complete actions; an upload's result as Add
-// Plugins shows it, with its overwrite; a reactivation's texts and, after a fatal error, the error
-// output in a frame that runs no script.
+// Plugins shows it, with its overwrite, and a theme upload's as Add Themes shows it; a
+// reactivation's texts and, after a fatal error, the error output in a frame that runs no script.
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
 import {
-	E2E_FILE, apiError, credentialsError, installPluginData, installThemeData, lines, loadContracts, mountUpdatePackage, reactivateData, settle, uploadAnswer, uploadPluginData,
+	E2E_FILE, apiError, credentialsError, installPluginData, installThemeData, lines, loadContracts, mountUpdatePackage, reactivateData, settle, uploadAnswer, uploadPluginData, uploadThemeAnswer, uploadThemeData,
 } from './data.mjs';
 
 const stopNavigation = ( event ) => event.preventDefault();
@@ -123,6 +123,30 @@ test( 'upload: credentials open the dialog; submitted, the package is sent again
 	await settle();
 	expect( api.calls.map( ( call ) => [ call.route, call.payload.credentials?.username ?? null ] ) ).toEqual( [ [ 'wp-admin/v1/plugins/upload/42', null ], [ 'wp-admin/v1/plugins/upload/42', 'ftp-user' ] ] );
 	expect( lines( page( wrapper ) ) ).toContain( 'Plugin updated successfully.' );
+} );
+
+test( 'upload-theme: the theme package route with the overwrite, then the result as Add Themes shows it', async () => {
+	api.respondWith( async () => uploadThemeAnswer() );
+	const wrapper = await mountUpdatePackage( uploadThemeData() );
+	expect( [ api.calls, lines( page( wrapper ).find( '.wp-admin-theme-upload-result' ) ) ] ).toEqual( [
+		[ { method: 'POST', route: 'wp-admin/v1/themes/upload/7', payload: { overwrite: 'update-theme' } } ],
+		[ 'Installing theme from uploaded file: e2e-test-theme.zip', 'Unpacking the package…', 'Installing the theme…', 'Theme installed successfully.', 'Live Preview | Activate | Go to Themes page' ],
+	] );
+} );
+
+test( 'upload-theme: the result\'s Live Preview opens its path through the router', async () => {
+	api.respondWith( async () => uploadThemeAnswer() );
+	const wrapper = await mountUpdatePackage( uploadThemeData() );
+	await linkNamed( wrapper, 'Live Preview' ).trigger( 'click' );
+	expect( wrapper.record.navigated ).toEqual( [ '/wp-admin/customize.php?theme=e2e-test-theme' ] );
+} );
+
+test( 'upload-theme: the result\'s Activate posts the answer\'s request', async () => {
+	api.respondWith( async ( method, route ) => ( route.includes( 'themes/upload' ) ? uploadThemeAnswer() : { redirect: 'themes.php?activated=true', location: null } ) );
+	const wrapper = await mountUpdatePackage( uploadThemeData() );
+	await linkNamed( wrapper, 'Activate' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.at( -1 ) ).toEqual( { method: 'POST', route: 'wp-admin/v1/themes/activate', payload: { stylesheet: 'e2e-test-theme' } } );
 } );
 
 test( 'reactivate: the reactivation route, then update.php\'s success text', async () => {

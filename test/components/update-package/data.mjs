@@ -101,6 +101,25 @@ export const uploadAnswer = ( over = {} ) => ( {
 	...over,
 } );
 
+/** `upload-theme` on package 7. */
+export const uploadThemeData = ( overwrite = 'update-theme', over = {} ) => actionData( 'upload-theme', 'theme', 'upload', 'Installing theme from uploaded file: e2e-test-theme.zip', [ job( '7', 'e2e-test-theme.zip', 'themes/upload/7', { overwrite } ) ], over );
+
+/** The answer of `themes/upload/{package}` after an install: Live Preview, Activate and Go to Themes page. */
+export const uploadThemeAnswer = ( over = {} ) => ( {
+	heading: 'Installing theme from uploaded file: e2e-test-theme.zip',
+	log: [ 'Unpacking the package&#8230;', 'Installing the theme&#8230;', 'Theme installed successfully.' ],
+	result: 'installed',
+	overwrite: null,
+	actions: [
+		{ key: 'preview', label: 'Live Preview', path: 'customize.php?theme=e2e-test-theme', request: null },
+		{ key: 'activate', label: 'Activate', path: null, request: { method: 'POST', route: 'themes/activate', body: { stylesheet: 'e2e-test-theme' } } },
+		{ key: 'themes_page', label: 'Go to Themes page', path: 'themes.php', request: null },
+	],
+	actionsHtml: null,
+	package: 7,
+	...over,
+} );
+
 export const loadContracts = () => fillContracts( [ 'update-package', 'filesystem-credentials' ] );
 
 /** Mounts core/update-package with `data`, as the router does. */

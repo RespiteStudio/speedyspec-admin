@@ -8,10 +8,8 @@ import LegacyHtml from '../../../kit/LegacyHtml.js';
  * `upload-plugin` step prints it with Plugin_Installer_Skin: UploadResult, in
  * package-parts/upload-result.js, which `update.php`'s native page shows too.
  *
- * Everything WordPress decides is data: the texts, the log, the actions and where they lead, the
- * comparison's rows, which values differ, whether the overwrite is blocked and its reasons. What
- * plugins filtered (the comparison table, the overwrite actions, the complete actions) is plugin
- * output, shown through kit/LegacyHtml.
+ * Everything WordPress decides is data: the form's texts here, and the result's in
+ * package-parts/upload-result.js, which shows what plugins filtered through kit/LegacyHtml.
  *
  * As common.js does for `form.wp-upload-form`, Install Now is disabled until a file is chosen.
  */

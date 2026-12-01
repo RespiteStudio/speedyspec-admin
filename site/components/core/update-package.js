@@ -10,7 +10,7 @@ import { useLeaveWarning } from './package-parts/leave-warning.js';
 import { ROUTE, fatalTarget, usePackagePage } from './package-parts/page-actions.js';
 import { useUploadFlow } from './package-parts/upload-flow.js';
 import { ThemeUploadResult, UploadResult } from './package-parts/upload-result.js';
-// The run's part WordPress Updates shares (Task 11 moves both to package-parts/).
+// The run WordPress Updates shares.
 import { useSectionRun, useUpdatesQueue } from './package-parts/run.js';
 import RunView, { CompleteActions } from './package-parts/run-view.js';
 

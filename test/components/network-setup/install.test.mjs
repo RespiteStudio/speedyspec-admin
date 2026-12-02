@@ -127,3 +127,39 @@ describe( 'errors keep values', () => {
 		expect( wrapper.find( '#network-wpconfig-rules' ).exists() ).toBe( true );
 	} );
 } );
+
+describe( 'focus and announcement (classic loads a new page each time)', () => {
+	/** The host's heading, as PageHost renders it. */
+	function hostHeading() {
+		const page = document.createElement( 'div' );
+		page.id = 'wp-admin-page';
+		page.innerHTML = '<h1 class="wp-heading-inline" tabindex="-1">Create a Network of WordPress Sites</h1>';
+		document.body.append( page );
+		return page.querySelector( 'h1' );
+	}
+
+	test( 'a step change moves focus to the host\'s h1', async () => {
+		const heading = hostHeading();
+		api.respondWith( async () => step2Data() );
+		const wrapper = await mountSetup();
+		wrapper.find( 'input[type="submit"]' ).element.focus();
+		await install( wrapper );
+		expect( wrapper.find( '#network-wpconfig-rules' ).exists() ).toBe( true );
+		expect( document.activeElement ).toBe( heading );
+	} );
+
+	test( 'step 1 again with errors focuses the error notice and says its text', async () => {
+		const heading = hostHeading();
+		const record = host();
+		api.respondWith( async () => setupData( { state: step1State( { errors: [ 'You must provide a valid email address.' ] } ) } ) );
+		const wrapper = await mountSetup( setupData(), record );
+		wrapper.find( 'input[type="submit"]' ).element.focus();
+		await install( wrapper, { email: 'not-an-email' } );
+		const error = wrapper.find( 'form > .notice.error' );
+		expect( error.attributes( 'tabindex' ) ).toBe( '-1' );
+		expect( document.activeElement ).toBe( error.element );
+		expect( document.activeElement ).not.toBe( heading );
+		expect( record.spoken ).toEqual( [ 'Error: The network could not be created. You must provide a valid email address.' ] );
+		expect( record.notices ).toEqual( [] );
+	} );
+} );

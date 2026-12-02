@@ -32,8 +32,9 @@ function plainText( message ) {
  * WordPress decides the step and everything on it (network-setup/step1.js, step2.js). Step 1's
  * Install posts the form's fields to the data's `installRoute` and shows the answer, the page
  * data of the step classic prints next: step 2 after the install, or step 1 again with the
- * errors, the typed values kept. A request with no such answer says WordPress's message (as text)
- * in a page notice, and the form stays as typed.
+ * errors, the typed values kept. Classic loads a new page for either: a step change moves focus to
+ * the host's heading, and step 1 again says its errors and focuses their notice. A request with no
+ * such answer says WordPress's message (as text) in a page notice, and the form stays as typed.
  *
  * `data.refusal` shows the classic screen's message (inline markup) instead of the page.
  */
@@ -46,7 +47,7 @@ export default {
 	},
 	setup( props ) {
 		const { pageFailed } = usePageChrome( props );
-		const { failed } = usePageActions( { pathname: '/wp-admin/network.php', failureText: ( reason ) => plainText( failureText( reason ) ) } );
+		const { failed, speak } = usePageActions( { pathname: '/wp-admin/network.php', failureText: ( reason ) => plainText( failureText( reason ) ) } );
 
 		// The data shown: the router's, then an install's answer.
 		const shown = shallowRef( props.data );
@@ -54,6 +55,7 @@ export default {
 			shown.value = data;
 		} );
 		const busy = shallowRef( false );
+		const pageEl = shallowRef( null );
 
 		async function install( fields ) {
 			const route = given( shown.value?.installRoute );
@@ -70,6 +72,14 @@ export default {
 						// Classic prints the next step on a new page: the reader starts at its top.
 						await nextTick();
 						globalThis.document?.querySelector?.( '#wp-admin-page > h1' )?.focus?.();
+					} else {
+						// Classic prints step 1 again with its errors on a new page: the errors are said and focused.
+						await nextTick();
+						const notice = pageEl.value?.querySelector?.( 'form > .notice.error' );
+						if ( notice ) {
+							speak( [ ...notice.querySelectorAll( 'p' ) ].map( ( paragraph ) => paragraph.textContent.trim() ).join( ' ' ) );
+							notice.focus?.();
+						}
 					}
 				} else {
 					failed( null, 'Could not create the network:' );
@@ -82,7 +92,7 @@ export default {
 		}
 
 		return {
-			pageFailed, shown, busy, install,
+			pageFailed, shown, busy, install, pageEl,
 			failedText: computed( () => brokenText() ),
 			refusal: computed( () => object( shown.value?.refusal ) ),
 			step: computed( () => shown.value?.step ),
@@ -93,7 +103,7 @@ export default {
 	template: `
 		<p v-if="pageFailed" class="wp-admin-network-setup-failed">{{ failedText }}</p>
 		<div v-else-if="refusal" class="wp-admin-network-setup-error"><p><InlineMarkup :html="refusal.message" /></p></div>
-		<div v-else class="wp-admin-network-setup" :aria-busy="busy ? 'true' : 'false'">
+		<div v-else ref="pageEl" class="wp-admin-network-setup" :aria-busy="busy ? 'true' : 'false'">
 			<NetworkSetupStep1 v-if="step === 1" :state="state" :texts="texts" :busy="busy" @install="install" />
 			<NetworkSetupStep2 v-else-if="step === 2" :state="state" :texts="texts" />
 		</div>

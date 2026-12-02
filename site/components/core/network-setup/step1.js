@@ -24,8 +24,10 @@ export const paragraphsOf = ( markup ) => text( markup ).split( /<\/?p>/i ).map(
  * email) and Install.
  *
  * The form's values start from the state's `defaults` and are the typed ones afterwards: a new
- * state (step 1 again, with the errors) keeps them. Install emits `install` with the fields
- * classic's form posts: `subdomain_install` (only with the choice), `sitename` and `email`.
+ * state (step 1 again, with the errors) keeps them. The errors' notice takes focus
+ * programmatically (`tabindex="-1"`): the page moves focus there after such an answer. Install
+ * emits `install` with the fields classic's form posts: `subdomain_install` (only with the
+ * choice), `sitename` and `email`.
  */
 export default {
 	name: 'NetworkSetupStep1',
@@ -79,7 +81,7 @@ export default {
 			<p v-if="given( state.blockedNote )">{{ state.blockedNote }}</p>
 		</template>
 		<form v-else method="post" @submit.prevent="submit">
-			<div v-if="errors.length > 0" class="notice error"><p><strong>{{ words.errorLabel }}</strong> {{ words.notCreated }}</p><p v-for="( error, index ) in errors" :key="index"><InlineMarkup :html="error" /></p></div>
+			<div v-if="errors.length > 0" class="notice error" tabindex="-1"><p><strong>{{ words.errorLabel }}</strong> {{ words.notCreated }}</p><p v-for="( error, index ) in errors" :key="index"><InlineMarkup :html="error" /></p></div>
 			<p>{{ words.welcome }}</p>
 			<p><InlineMarkup :html="words.fill" /></p>
 			<div v-if="apache" :class="[ 'notice', apacheClass, 'inline' ]"><p v-for="( paragraph, index ) in apacheParagraphs" :key="index"><InlineMarkup :html="paragraph" /></p></div>

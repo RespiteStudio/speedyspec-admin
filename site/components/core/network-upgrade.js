@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, shallowRef } from 'vue';
 import api from '@wp-admin/api';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import LegacyHtml from '../../kit/LegacyHtml.js';
@@ -25,6 +25,10 @@ const given = ( value ) => ( typeof value === 'string' && value !== '' ? value :
  * no answer is said in a page notice (WordPress's message), and Next Sites posts the same offset
  * again. Nothing more is posted once the page is gone.
  *
+ * Classic loads a new page per batch; here the pressed button (Upgrade Network, Next Sites) leaves
+ * the page, so focus moves to the list, and "All done!" or the warning (as text) is said at the
+ * end, as the stall's page notice is.
+ *
  * `data.refusal` shows the classic screen's message instead of the page.
  */
 export default {
@@ -36,7 +40,7 @@ export default {
 	},
 	setup( props ) {
 		const { pageFailed } = usePageChrome( props );
-		const { failed } = usePageActions( { pathname: '/wp-admin/network/upgrade.php' } );
+		const { failed, speak } = usePageActions( { pathname: '/wp-admin/network/upgrade.php' } );
 		const refusal = computed( () => object( props.data?.refusal ) );
 		// Each text and label WordPress gives, as text ('' when it gives none).
 		const textsOf = ( value, names ) => Object.fromEntries( names.map( ( name ) => [ name, text( object( value )?.[ name ] ) ] ) );
@@ -46,6 +50,27 @@ export default {
 
 		const state = shallowRef( null ); // null until Upgrade Network is pressed.
 		const busy = shallowRef( false );
+		const resultEl = shallowRef( null );
+
+		// Classic loads a new page per batch, read from its top. Here the pressed button leaves the
+		// page: focus moves to the list (it takes focus programmatically), and its end is said.
+		async function focusResult() {
+			await nextTick();
+			resultEl.value?.focus?.();
+		}
+
+		async function sayEnd() {
+			if ( gone ) {
+				return;
+			}
+			if ( state.value?.done ) {
+				speak( labels.value.done );
+			} else if ( state.value?.failure ) {
+				await nextTick();
+				const failure = resultEl.value?.querySelector?.( '.wp-admin-network-upgrade-failure' );
+				speak( ( failure?.textContent ?? '' ).trim(), 'assertive' );
+			}
+		}
 		let gone = false;
 		onBeforeUnmount( () => {
 			gone = true;
@@ -74,20 +99,31 @@ export default {
 			} finally {
 				busy.value = false;
 			}
+			await sayEnd();
 		}
 
 		function start() {
+			// The button leaves the page once pressed, but a second press of it (its handler stays)
+			// must not reset the list under the running loop.
+			if ( busy.value || state.value ) {
+				return undefined;
+			}
 			state.value = initial();
+			focusResult();
 			return run();
 		}
 
 		function resume() {
+			if ( busy.value ) {
+				return undefined;
+			}
 			state.value = { ...state.value, stalled: false };
+			focusResult();
 			return run();
 		}
 
 		return {
-			pageFailed, refusal, state, busy, start, resume, texts, labels,
+			pageFailed, refusal, state, busy, start, resume, texts, labels, resultEl,
 			failedText: computed( () => brokenText() ),
 			needsUpdate: computed( () => props.data?.needsUpdate === true ),
 			pluginHtml: computed( () => given( props.data?.pluginHtml ) ),
@@ -106,7 +142,7 @@ export default {
 			<p><button type="button" class="button button-primary" :disabled="! canStart" @click="start">{{ labels.upgrade }}</button></p>
 			<LegacyHtml v-if="pluginHtml" :html="pluginHtml" />
 		</div>
-		<div v-else class="wp-admin-network-upgrade" :aria-busy="busy ? 'true' : 'false'">
+		<div v-else ref="resultEl" class="wp-admin-network-upgrade" tabindex="-1" :aria-busy="busy ? 'true' : 'false'">
 			<ul v-if="state.sites.length > 0">
 				<li v-for="( site, index ) in state.sites" :key="index">{{ site.url }}</li>
 			</ul>

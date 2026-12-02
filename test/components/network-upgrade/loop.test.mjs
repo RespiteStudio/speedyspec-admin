@@ -144,3 +144,73 @@ describe( 'the page', () => {
 		expect( window.__ranUrl ).toBeUndefined();
 	} );
 } );
+
+describe( 'focus and announcement (classic loads a new page per batch)', () => {
+	const result = ( wrapper ) => wrapper.find( '.wp-admin-network-upgrade[aria-busy]' );
+
+	test( 'Upgrade Network moves focus to the list as the button goes; All done! is said', async () => {
+		const record = host();
+		answerBatches( { 0: batch( 1, 5, 5 ), 5: batch( 6, 5, null ) } );
+		const wrapper = await mountUpgrade( upgradeData(), record );
+		const button = wrapper.find( 'button.button-primary' );
+		button.element.focus();
+		await button.trigger( 'click' );
+		await settle( 20 );
+		expect( result( wrapper ).attributes( 'tabindex' ) ).toBe( '-1' );
+		expect( document.activeElement ).toBe( result( wrapper ).element );
+		expect( record.spoken ).toEqual( [ 'All done!' ] );
+	} );
+
+	test( 'the route\'s failure is said as its text', async () => {
+		const record = host();
+		answerBatches( { 0: batchFailure( [ site( 1 ) ] ) } );
+		const wrapper = await mountUpgrade( upgradeData(), record );
+		await wrapper.find( 'button.button-primary' ).trigger( 'click' );
+		await settle( 20 );
+		expect( document.activeElement ).toBe( result( wrapper ).element );
+		expect( record.spoken ).toEqual( [ 'Warning! Problem updating http://example.org/b/. Your server may not be able to connect to sites running on it. Error message: Fixture: no route to host.' ] );
+	} );
+
+	test( 'Next Sites moves focus back to the list as it goes; the end is said once', async () => {
+		const record = host();
+		let failing = true;
+		api.respondWith( async ( method, route, payload ) => {
+			if ( 5 === payload.offset && failing ) {
+				failing = false;
+				throw apiError( 'Fixture failure.' );
+			}
+			return { 0: batch( 1, 5, 5 ), 5: batch( 6, 5, null ) }[ payload.offset ];
+		} );
+		const wrapper = await mountUpgrade( upgradeData(), record );
+		await wrapper.find( 'button.button-primary' ).trigger( 'click' );
+		await settle( 20 );
+		// The stall is said by the page notice.
+		expect( record.spoken ).toEqual( [ 'Fixture failure.' ] );
+		const resume = wrapper.find( 'button.wp-admin-network-upgrade-next' );
+		resume.element.focus();
+		await resume.trigger( 'click' );
+		await settle( 20 );
+		expect( document.activeElement ).toBe( result( wrapper ).element );
+		expect( record.spoken ).toEqual( [ 'Fixture failure.', 'All done!' ] );
+	} );
+
+	test( 'a second press of the gone Upgrade Network button starts nothing: one loop, its sites kept', async () => {
+		const pending = {};
+		api.respondWith( ( method, route, payload ) => new Promise( ( resolve ) => {
+			pending[ payload.offset ] = resolve;
+		} ) );
+		const wrapper = await mountUpgrade();
+		const button = wrapper.find( 'button.button-primary' );
+		await button.trigger( 'click' );
+		pending[ 0 ]( batch( 1, 5, 5 ) );
+		await settle( 20 );
+		expect( listed( wrapper ) ).toHaveLength( 5 );
+		// The button left the page with the first press; its handler still runs if it is pressed again.
+		await button.trigger( 'click' );
+		pending[ 5 ]( batch( 6, 5, null ) );
+		await settle( 20 );
+		expect( api.calls.map( ( call ) => call.payload.offset ) ).toEqual( [ 0, 5 ] );
+		expect( listed( wrapper ) ).toHaveLength( 5 );
+		expect( wrapper.find( '.wp-admin-network-upgrade-done' ).text() ).toBe( 'All done!' );
+	} );
+} );

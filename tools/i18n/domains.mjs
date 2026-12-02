@@ -145,6 +145,9 @@ export const CORE_PAGE_PATHS = [
 	// The network admin's Network Settings (network/settings.php, network_settings_add_js()).
 	'site/components/core/network-settings.js',
 	'site/components/core/network-settings/',
+	// The network admin's Upgrade Network (network/upgrade.php) and its batch loop.
+	'site/components/core/network-upgrade.js',
+	'site/components/core/network-upgrade/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

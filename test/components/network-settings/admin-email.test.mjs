@@ -3,7 +3,7 @@
 // message above the form and the notice inside the address's row, each with "Cancel request"; the
 // cancel deletes the data's cancelRoute and shows the fresh state; a failed cancel keeps the
 // pending notice; a new address is posted as new_admin_email.
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { CANCEL_ROUTE, SAVE_ROUTE, apiError, host, loadContracts, mountSettings, pendingData, settingsData, settle } from './data.mjs';
@@ -92,4 +92,58 @@ test( 'without a cancelRoute the cancel sends nothing', async () => {
 	await pendingMessage( wrapper ).find( 'button.wp-admin-network-settings-cancel' ).trigger( 'click' );
 	await settle();
 	expect( api.calls ).toEqual( [] );
+} );
+
+describe( 'focus once the focused button is gone (classic loads a new page)', () => {
+	/** The host's heading, as PageHost renders it. */
+	function hostHeading() {
+		const page = document.createElement( 'div' );
+		page.id = 'wp-admin-page';
+		page.innerHTML = '<h1 class="wp-heading-inline" tabindex="-1">Network Settings</h1>';
+		document.body.append( page );
+		return page.querySelector( 'h1' );
+	}
+
+	test( 'a successful Cancel request focuses the network admin email field', async () => {
+		api.respondWith( async () => settingsData() );
+		const wrapper = await mountSettings( pendingData() );
+		const cancel = pendingMessage( wrapper ).find( 'button.wp-admin-network-settings-cancel' );
+		cancel.element.focus();
+		await cancel.trigger( 'click' );
+		await settle();
+		expect( document.activeElement ).toBe( wrapper.find( 'input#admin_email' ).element );
+	} );
+
+	test( 'a failed Cancel request leaves focus to the page notice it says', async () => {
+		api.respondWith( async () => {
+			throw apiError( 'Fixture failure of network/settings/admin-email.' );
+		} );
+		const wrapper = await mountSettings( pendingData() );
+		const cancel = pendingMessage( wrapper ).find( 'button.wp-admin-network-settings-cancel' );
+		cancel.element.focus();
+		await cancel.trigger( 'click' );
+		await settle();
+		expect( document.activeElement ).not.toBe( wrapper.find( 'input#admin_email' ).element );
+	} );
+
+	test( 'Dismiss on the row\'s notice focuses the network admin email field', async () => {
+		const wrapper = await mountSettings( pendingData() );
+		const dismiss = rowNotice( wrapper ).querySelector( 'button.notice-dismiss' );
+		dismiss.focus();
+		dismiss.click();
+		await settle();
+		expect( rowNotice( wrapper ) ).toBeNull();
+		expect( document.activeElement ).toBe( wrapper.find( 'input#admin_email' ).element );
+	} );
+
+	test( 'Dismiss on a message above the form focuses the page heading', async () => {
+		const heading = hostHeading();
+		const wrapper = await mountSettings( settingsData( { messages: [ { type: 'success', markup: 'Settings saved.', dismissible: true, id: 'message', cancel: false } ] } ) );
+		const dismiss = wrapper.find( '#message button.notice-dismiss' );
+		dismiss.element.focus();
+		await dismiss.trigger( 'click' );
+		await settle();
+		expect( wrapper.find( '#message' ).exists() ).toBe( false );
+		expect( document.activeElement ).toBe( heading );
+	} );
 } );

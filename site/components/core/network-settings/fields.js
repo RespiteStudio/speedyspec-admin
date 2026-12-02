@@ -51,12 +51,34 @@ export const rowsOf = ( data ) => sectionsOf( data ).flatMap( ( section ) => sec
 export const menuItemsOf = ( data ) => list( data?.menuItems ).filter( ( item ) => typeof item?.key === 'string' && item.key !== '' ).map( ( item ) => ( { key: item.key, label: text( item.label ) } ) );
 
 /**
- * A row's value as the form holds it: a checkbox's whether it is checked, the menus as an object
- * of each menu key and whether it is checked, any other a string. Pure.
+ * The menus as the form holds them: the checked keys, sorted and unique, as one JSON string. A
+ * string, so the shared form's `!==` compares the menus by what is checked (an object would be a
+ * new one, or Vue's proxy of it, after every render, and the form would never be clean). Pure.
+ *
+ * @param {string[]} keys The checked menu keys.
+ * @return {string} The value.
+ */
+export const menusValue = ( keys ) => JSON.stringify( [ ...new Set( list( keys ).map( String ) ) ].sort() );
+
+/** The checked menu keys of a menus value (menusValue()); none for anything else. Pure. */
+export function checkedMenus( value ) {
+	try {
+		return list( JSON.parse( typeof value === 'string' ? value : '[]' ) ).filter( ( key ) => typeof key === 'string' );
+	} catch {
+		return [];
+	}
+}
+
+/** The menus value with `key` checked or not. Pure. */
+export const withMenu = ( value, key, checked ) => menusValue( checked ? [ ...checkedMenus( value ), key ] : checkedMenus( value ).filter( ( item ) => item !== key ) );
+
+/**
+ * A row's value as the form holds it: a checkbox's whether it is checked, the menus as the checked
+ * keys among the menus WordPress gives (menusValue()), any other a string. Pure.
  *
  * @param {object} field The row.
  * @param {object} data  The page data (`menuItems`).
- * @return {string|boolean|Object<string, boolean>} The value.
+ * @return {string|boolean} The value.
  */
 export function valueOf( field, data ) {
 	if ( field.type === 'checkbox' ) {
@@ -64,11 +86,7 @@ export function valueOf( field, data ) {
 	}
 	if ( field.type === 'menu' ) {
 		const checked = list( field.value ).map( String );
-		const menus = {};
-		for ( const { key } of menuItemsOf( data ) ) {
-			menus[ key ] = checked.includes( key );
-		}
-		return menus;
+		return menusValue( menuItemsOf( data ).map( ( { key } ) => key ).filter( ( key ) => checked.includes( key ) ) );
 	}
 	return text( field.value );
 }
@@ -93,8 +111,8 @@ export function settingsOf( data ) {
 
 /**
  * What every save sends, as classic posts the whole form (F2): each shown field with the value the
- * form has, checkboxes as booleans, and `menu_items` as an object of the checked menus, each true
- * (`{}` when none is). Pure.
+ * form has, checkboxes as booleans, and `menu_items` (held as menusValue()) as an object of the
+ * checked menus, each true (`{}` when none is). Pure.
  *
  * @param {object} values The form's values.
  * @return {object} Field => value.
@@ -107,10 +125,8 @@ export function classicFields( values ) {
 		}
 		if ( name === 'menu_items' ) {
 			const menus = {};
-			for ( const [ key, checked ] of Object.entries( object( values[ name ] ) ?? {} ) ) {
-				if ( checked === true ) {
-					menus[ key ] = true;
-				}
+			for ( const key of checkedMenus( values[ name ] ) ) {
+				menus[ key ] = true;
 			}
 			body[ name ] = menus;
 		} else {

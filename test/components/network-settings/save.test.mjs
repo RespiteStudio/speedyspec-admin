@@ -2,10 +2,10 @@
 // Network Settings' save (network/settings.php:74-89, F2): every field shown is posted to the
 // data's saveRoute, as classic posts the whole form; checkboxes as booleans, the menus as an object
 // of the checked ones; the answer's notice; a failed answer keeps the typed values; values are text.
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
-import { classicFields, settingsOf } from '../../../site/components/core/network-settings/fields.js';
+import { checkedMenus, classicFields, menusValue, settingsOf, withMenu } from '../../../site/components/core/network-settings/fields.js';
 import { SAVE_ROUTE, apiError, baseSections, host, loadContracts, menuSection, mountSettings, settingsData, settle, unchangedBody } from './data.mjs';
 
 const bodyClass = document.body.className;
@@ -142,12 +142,57 @@ test( 'values are text: stored markup in the title, first post and welcome email
 } );
 
 test( 'fields: settingsOf() reads the rows (and the nested number) to the top level; classicFields() sends the checked menus only', () => {
-	const settings = settingsOf( settingsData( { sections: [ ...baseSections(), menuSection( [ 'plugins' ] ) ], menuItems: [ { key: 'plugins', label: 'Plugins' }, { key: 'detached', label: 'Fixture menu' } ] } ) );
+	const settings = settingsOf( settingsData( { sections: [ ...baseSections(), menuSection( [ 'plugins', 'unknown' ] ) ], menuItems: [ { key: 'plugins', label: 'Plugins' }, { key: 'detached', label: 'Fixture menu' } ] } ) );
 	expect( settings.blog_upload_space ).toBe( '100' );
 	expect( settings.upload_space_check_disabled ).toBe( true );
-	expect( settings.menu_items ).toEqual( { plugins: true, detached: false } );
+	// The menus are held as one string of the checked keys WordPress offers, so equal menus compare equal.
+	expect( checkedMenus( settings.menu_items ) ).toEqual( [ 'plugins' ] );
+	expect( withMenu( withMenu( settings.menu_items, 'detached', true ), 'detached', false ) ).toBe( settings.menu_items );
+	expect( withMenu( settings.menu_items, 'detached', true ) ).toBe( menusValue( [ 'plugins', 'detached' ] ) );
+	expect( checkedMenus( 'not json' ) ).toEqual( [] );
 	expect( settings.sections ).toHaveLength( 5 );
 	expect( Object.hasOwn( settings, 'WPLANG' ) ).toBe( false );
-	expect( classicFields( { menu_items: { plugins: false, detached: true }, site_name: 'A' } ) ).toEqual( { site_name: 'A', menu_items: { detached: true } } );
-	expect( classicFields( { menu_items: { plugins: false } } ) ).toEqual( { menu_items: {} } );
+	expect( classicFields( { menu_items: menusValue( [ 'detached' ] ), site_name: 'A' } ) ).toEqual( { site_name: 'A', menu_items: { detached: true } } );
+	expect( classicFields( { menu_items: menusValue( [] ) } ) ).toEqual( { menu_items: {} } );
+} );
+
+describe( 'unsaved changes', () => {
+	const dirty = ( record ) => record.dirty.at( -1 ) ?? false;
+
+	test( 'clean on load, with the Menu section shown (a menu checked or not)', async () => {
+		const record = host();
+		await mountSettings( settingsData(), record );
+		expect( dirty( record ) ).toBe( false );
+		const checked = host();
+		await mountSettings( settingsData( { sections: [ ...baseSections(), menuSection( [ 'plugins' ] ) ] } ), checked );
+		expect( dirty( checked ) ).toBe( false );
+	} );
+
+	test( 'dirty after checking a menu, clean again after unchecking it', async () => {
+		const record = host();
+		const wrapper = await mountSettings( settingsData(), record );
+		const plugins = wrapper.find( 'input[name="menu_items[plugins]"]' );
+		await plugins.setValue( true );
+		await settle();
+		expect( dirty( record ) ).toBe( true );
+		await plugins.setValue( false );
+		await settle();
+		expect( dirty( record ) ).toBe( false );
+		expect( plugins.element.checked ).toBe( false );
+	} );
+
+	test( 'clean after a save, the menus as the answer gives them', async () => {
+		const record = host();
+		api.respondWith( async () => savedAnswer( settingsData( { sections: [ ...baseSections(), menuSection( [ 'plugins' ] ) ] } ) ) );
+		const wrapper = await mountSettings( settingsData(), record );
+		await wrapper.find( 'input[name="menu_items[plugins]"]' ).setValue( true );
+		await wrapper.find( 'input#site_name' ).setValue( 'Renamed' );
+		await settle();
+		expect( dirty( record ) ).toBe( true );
+		await wrapper.find( 'form' ).trigger( 'submit' );
+		await settle();
+		expect( posts()[ 0 ].payload.menu_items ).toEqual( { plugins: true } );
+		expect( dirty( record ) ).toBe( false );
+		expect( wrapper.find( 'input[name="menu_items[plugins]"]' ).element.checked ).toBe( true );
+	} );
 } );

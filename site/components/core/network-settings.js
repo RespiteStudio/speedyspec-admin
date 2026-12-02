@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import api from '@wp-admin/api';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import LegacyHtml from '../../kit/LegacyHtml.js';
@@ -7,7 +7,7 @@ import { DieError, brokenText, failureText, usePageChrome } from './list-table-p
 import PluginNote from './list-table-parts/plugin-note.js';
 import { useSettingsForm } from './settings-form/use-settings-form.js';
 import {
-	CONTROL_IDS, FIELDS, KEEP_INPUT, around, checkboxValue, classicFields, descriptionId, labelled, markupOf, menuItemsOf, sectionsOf, settingsOf,
+	CONTROL_IDS, FIELDS, KEEP_INPUT, around, checkboxValue, checkedMenus, classicFields, descriptionId, labelled, markupOf, menuItemsOf, sectionsOf, settingsOf, withMenu,
 } from './network-settings/fields.js';
 import NetworkSettingsLanguage, { installs } from './network-settings/language.js';
 import NetworkSettingsNotice from './network-settings/admin-email.js';
@@ -40,7 +40,10 @@ const given = ( value ) => ( typeof value === 'string' && value !== '' ? value :
  * - While the save runs, the language spinner shows when the chosen language is not installed
  *   (network_settings_add_js()).
  * - "Cancel request" deletes the data's `cancelRoute` and shows the fresh pending state; the typed
- *   values stay. A failed cancel says WordPress's message, and the pending notice stays.
+ *   values stay, and focus moves to the address field (the focused button is gone). A failed
+ *   cancel says WordPress's message, and the pending notice stays.
+ * - Dismiss removes a notice; focus moves to the address field from the row's notice, else to
+ *   the page's heading.
  *
  * Values are text in the controls; notices and descriptions are WordPress's inline markup.
  * `data.refusal` shows the classic screen's message instead of the form.
@@ -75,6 +78,15 @@ export default {
 		const language = computed( () => object( settings.value.language ) );
 		const installing = computed( () => saving.value && installs( language.value, values.WPLANG ) );
 
+		// A cancel (classic loads a new page) and Dismiss remove the notice in place, with its focused
+		// button: focus moves on, to the address field or the page's heading.
+		async function focusAfter( target ) {
+			await nextTick();
+			const field = globalThis.document?.getElementById?.( CONTROL_IDS.new_admin_email );
+			const heading = globalThis.document?.querySelector?.( '#wp-admin-page > h1' );
+			( target === 'field' ? field ?? heading : heading ?? field )?.focus?.();
+		}
+
 		async function cancelPending() {
 			const route = given( settings.value.cancelRoute );
 			if ( cancelling.value || ! route ) {
@@ -86,6 +98,7 @@ export default {
 				const input = { ...values };
 				show( next );
 				Object.assign( values, input );
+				focusAfter( 'field' );
 			} catch ( reason ) {
 				console.warn( 'Could not cancel the pending network admin email:', reason );
 				addNotice( { type: 'error', message: failureText( reason ) } );
@@ -98,6 +111,7 @@ export default {
 
 		return {
 			...form, pageFailed, refusal, sections, messages, language, installing, cancelling, cancelPending,
+			dismissed: ( inline ) => focusAfter( inline ? 'field' : 'heading' ),
 			failedText: computed( () => brokenText() ),
 			registrationNote: computed( () => given( settings.value.registrationNote ) ),
 			pluginFieldsHtml: computed( () => given( settings.value.pluginFieldsHtml ) ),
@@ -110,15 +124,15 @@ export default {
 			describedBy: ( field ) => form.aria( field.name, given( field.description ) ? descriptionId( field ) : null )[ 'aria-describedby' ],
 			setText: ( name ) => ( event ) => set( name, text( event?.target?.value ) ),
 			setChecked: ( name ) => ( event ) => set( name, event?.target?.checked === true ),
-			setMenu: ( key ) => ( event ) => set( 'menu_items', { ...( object( values.menu_items ) ?? {} ), [ key ]: event?.target?.checked === true } ),
-			menuChecked: ( key ) => object( values.menu_items )?.[ key ] === true,
+			setMenu: ( key ) => ( event ) => set( 'menu_items', withMenu( values.menu_items, key, event?.target?.checked === true ) ),
+			menuChecked: ( key ) => checkedMenus( values.menu_items ).includes( key ),
 		};
 	},
 	template: `
 		<p v-if="pageFailed" class="wp-admin-network-settings-failed">{{ failedText }}</p>
 		<DieError v-else-if="refusal" :error="refusal" classes="wp-admin-network-settings-error" />
 		<div v-else class="wp-admin-network-settings">
-			<NetworkSettingsNotice v-for="( message, index ) in messages" :key="index + ':' + message.markup" :notice="message" :cancel-label="cancelLabel" :cancelling="cancelling" @cancel="cancelPending" />
+			<NetworkSettingsNotice v-for="( message, index ) in messages" :key="index + ':' + message.markup" :notice="message" :cancel-label="cancelLabel" :cancelling="cancelling" @cancel="cancelPending" @dismissed="dismissed( false )" />
 			<form ref="form" method="post" novalidate="novalidate" @submit.prevent="save">
 				<template v-for="section in sections" :key="section.id">
 					<h2 :id="section.id">{{ section.title }}</h2>
@@ -152,7 +166,7 @@ export default {
 								<template v-else-if="field.type === 'number'">{{ around( field.text ).before }}<input :name="field.name" type="number" :min="field.min" v-bind="markupOf( field )" :id="field.id" :aria-describedby="describedBy( field )" :value="values[ field.name ]" @input="setText( field.name )( $event )" />{{ around( field.text ).after }}</template>
 								<input v-else :name="field.name" :type="field.type === 'email' ? 'email' : 'text'" :id="field.id" :aria-describedby="describedBy( field )" v-bind="markupOf( field )" :value="values[ field.name ]" @input="setText( field.name )( $event )" />
 								<p v-if="descId( field ) && ! ( field.type === 'checkbox' && field.input )" :class="field.descriptionHidden ? 'screen-reader-text' : 'description'" :id="descId( field )"><InlineMarkup :html="field.description" /></p>
-								<NetworkSettingsNotice v-if="field.notice && typeof field.notice.markup === 'string'" :notice="field.notice" :cancel-label="cancelLabel" :cancelling="cancelling" inline @cancel="cancelPending" />
+								<NetworkSettingsNotice v-if="field.notice && typeof field.notice.markup === 'string'" :notice="field.notice" :cancel-label="cancelLabel" :cancelling="cancelling" inline @cancel="cancelPending" @dismissed="dismissed( true )" />
 								<p v-if="errors[ field.name ]" :id="field.name + '-error'" class="wp-admin-field-error">{{ errors[ field.name ] }}</p>
 							</td>
 						</tr>

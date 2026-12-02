@@ -24,6 +24,34 @@ function normaliseRoute( route ) {
 	return out.join( '/' ).toLowerCase();
 }
 const UNREACHABLE = 'admin_upstream_unreachable';
+// A request refused before it was sent: an extra header that is not a valid one.
+export const INVALID_HEADER = 'admin_invalid_header';
+// A header name is an HTTP token (RFC 9110, 5.6.2); a value has no line break or NUL.
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const HEADER_VALUE = /^[^\r\n\0]*$/;
+// The headers the client itself sets, which an extra header never replaces.
+const RESERVED_HEADERS = new Set( [ 'accept', 'content-type', 'x-wp-nonce' ] );
+
+/**
+ * The extra headers of a request, as `[ name, value ]`, without the reserved ones; null when a
+ * name or a value is not a valid header. A list (PHP's empty array) or nothing gives none.
+ */
+function extraHeaders( given ) {
+	if ( ! given || typeof given !== 'object' || Array.isArray( given ) ) {
+		return [];
+	}
+	const out = [];
+	for ( const [ name, raw ] of Object.entries( given ) ) {
+		const value = String( raw ?? '' );
+		if ( ! HEADER_NAME.test( name ) || ! HEADER_VALUE.test( value ) ) {
+			return null;
+		}
+		if ( ! RESERVED_HEADERS.has( name.toLowerCase() ) ) {
+			out.push( [ name, value ] );
+		}
+	}
+	return out;
+}
 // A request given up on: its `timeout` passed, or its `signal` aborted it.
 export const ABORTED = 'admin_request_aborted';
 
@@ -31,15 +59,18 @@ export const ABORTED = 'admin_request_aborted';
  * A failed request: `status` (0 when WordPress could not be reached), `code` and `message`
  * of the WordPress error, and its `data` (e.g. `params` of `rest_invalid_param`), or null.
  * `message` is empty when the answer was not a WordPress error with a message: callers show
- * their own translated text then, never the code.
+ * their own translated text then, never the code. `headers` are the answer's (`get( name )`),
+ * or null without an answer: e.g. the `X-WP-Upload-Attachment-ID` of an image upload whose
+ * sub-sizes failed.
  */
 export class ApiError extends Error {
-	constructor( { status, code, message, data = null } ) {
+	constructor( { status, code, message, data = null, headers = null } ) {
 		super( message );
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
 		this.data = data;
+		this.headers = headers;
 	}
 }
 
@@ -106,7 +137,11 @@ export function createApi( { fetch, base: initialBase = '/wp-json/' } ) {
 		};
 	}
 
-	async function send( method, route, { params, body, base: requestBase = base, retried = false, timeout = 0, signal } = {} ) {
+	async function send( method, route, { params, body, base: requestBase = base, retried = false, timeout = 0, signal, headers: given } = {} ) {
+		const extra = extraHeaders( given );
+		if ( extra === null ) {
+			throw new ApiError( { status: 0, code: INVALID_HEADER, message: '' } );
+		}
 		const path = String( route ).replace( /^\/+/, '' );
 		const isSession = SESSION_ROUTE.test( normaliseRoute( path ) );
 		let url = requestBase + path;
@@ -114,7 +149,8 @@ export function createApi( { fetch, base: initialBase = '/wp-json/' } ) {
 			url += '?' + new URLSearchParams( params ).toString();
 		}
 
-		const headers = { Accept: 'application/json' };
+		const headers = Object.fromEntries( extra );
+		headers.Accept = 'application/json';
 		// The session login/probe must go out without a nonce: a stale one makes
 		// WordPress answer 403 before the handler runs.
 		const sentNonce = nonce && ! ( isSession && method !== 'DELETE' ) ? nonce : null;
@@ -178,6 +214,7 @@ export function createApi( { fetch, base: initialBase = '/wp-json/' } ) {
 			// Only WordPress's own (translated) message: an empty one is for the caller to word.
 			message: typeof data?.message === 'string' ? data.message : '',
 			data: data?.data && typeof data.data === 'object' ? data.data : null,
+			headers: typeof response.headers?.get === 'function' ? response.headers : null,
 		} );
 
 		// A stale nonce (a tab left open, or a new sign-in elsewhere): fetch a fresh one and retry once.
@@ -187,7 +224,7 @@ export function createApi( { fetch, base: initialBase = '/wp-json/' } ) {
 			} catch ( probeError ) {
 				throw probeError?.status === 401 ? probeError : error;
 			}
-			return send( method, route, { params, body, base: requestBase, retried: true, timeout, signal } );
+			return send( method, route, { params, body, base: requestBase, retried: true, timeout, signal, headers: given } );
 		}
 
 		// A wrong password on login is the caller's business, not a lapsed session.
@@ -212,11 +249,14 @@ export function createApi( { fetch, base: initialBase = '/wp-json/' } ) {
 		/**
 		 * GET a route. `options.timeout` (ms) gives up on the request after that long, and
 		 * `options.signal` (an AbortSignal) when it aborts: the promise then rejects with an
-		 * ApiError of status 0 and code ABORTED.
+		 * ApiError of status 0 and code ABORTED. `options.headers` (`{ name: value }`) are sent
+		 * as well, never in place of Accept, Content-Type or X-WP-Nonce; a name that is not an
+		 * HTTP token, or a value with a line break, rejects the request before it is sent, with
+		 * an ApiError of status 0 and code INVALID_HEADER.
 		 */
-		get: ( route, params, { timeout = 0, signal } = {} ) => request( 'GET', route, { params, timeout, signal } ),
-		/** POST a route with a JSON body, or a FormData body as it is (an upload). */
-		post: ( route, body ) => request( 'POST', route, { body: body ?? {} } ),
+		get: ( route, params, { timeout = 0, signal, headers } = {} ) => request( 'GET', route, { params, timeout, signal, headers } ),
+		/** POST a route with a JSON body, or a FormData body as it is (an upload); `options.headers` as for get(). */
+		post: ( route, body, { headers } = {} ) => request( 'POST', route, { body: body ?? {}, headers } ),
 		del: ( route ) => request( 'DELETE', route ),
 		setNonce( value ) {
 			nonce = value || null;

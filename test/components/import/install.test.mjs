@@ -94,6 +94,16 @@ test( 'success: the notice reads "Importer installed successfully. Run importer"
 	expect( [ notice.find( 'p' ).text(), notice.find( 'p a' ).text(), wrapper.record.spoken.at( -1 ) ] ).toEqual( [ 'Importer installed successfully. Run importer', 'Run importer', 'Installation completed successfully.' ] );
 } );
 
+test( 'success: an answer that names no importer (or one not listed) shows no success notice; the row keeps Install Now', async () => {
+	for ( const answer of [ { ...installAnswer(), importer: undefined }, { ...installAnswer(), importer: { ...installAnswer().importer, slug: 'not-listed' } } ] ) {
+		const { wrapper, pending } = await pressInstall();
+		pending.resolve( answer );
+		await settle();
+		expect( [ wrapper.find( '#install-success' ).exists(), installLink( wrapper ).text() ] ).toEqual( [ false, 'Install Now' ] );
+		wrapper.unmount();
+	}
+} );
+
 test( 'success: wp-importer-install-success is triggered with the classic response shape', async () => {
 	const { pending } = await pressInstall();
 	pending.resolve( installAnswer() );

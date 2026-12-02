@@ -42,8 +42,8 @@ export function downloadAction( action, where ) {
  * fixed fields. The page reproduces export_add_js(): only the filters of the checked choice are
  * shown, and every field stays in the form, so the query is classic's (export/query.js). The form
  * is a real GET into a hidden frame: the download is classic's file handler, and it leaves the
- * address and history alone. A page the frame loads instead is said in an error notice
- * (export/download.js).
+ * address and history alone. A page the frame loads instead is said in the page's error notice
+ * (usePageActions() say()), and the frame is replaced by a fresh one (export/download.js).
  */
 export default {
 	name: 'Export',
@@ -54,9 +54,22 @@ export default {
 	},
 	setup( props ) {
 		const { pageFailed } = usePageChrome( props );
-		const { speak, where } = usePageActions( { pathname: '/wp-admin/export.php' } );
+		const { notices, say, where } = usePageActions( { pathname: '/wp-admin/export.php' } );
 		const frame = ref( null );
-		const download = useExportDownload( frame );
+		// A page the frame loads is said in the page's error notice (spoken, focused); a new download
+		// or a new visit withdraws it.
+		let notice = null;
+		const download = useExportDownload( frame, {
+			onFailure: async ( message ) => {
+				notice = await say( message );
+			},
+		} );
+		function dismiss() {
+			if ( notice ) {
+				notices?.dismiss?.( notice );
+			}
+			notice = null;
+		}
 
 		const choices = computed( () => list( props.data?.choices ).filter( isChoice ) );
 		const hidden = computed( () => Object.entries( props.data?.download?.hidden ?? {} ).filter( ( [ name, value ] ) => name !== '' && ( typeof value === 'string' || typeof value === 'number' ) ) );
@@ -80,23 +93,17 @@ export default {
 			const values = choices.value.map( ( choice ) => choice.value );
 			content.value = values.includes( 'all' ) ? 'all' : values[ 0 ] ?? 'all';
 			Object.assign( fields, defaultFields( props.data ) );
-			download.dismiss();
+			dismiss();
 		}
 		watch( () => props.data, reset, { immediate: true } );
 
 		// export_add_js(): the filters a choice shows.
 		const showing = computed( () => choices.value.find( ( choice ) => choice.value === content.value )?.filters ?? null );
 
-		watch( download.message, ( message ) => {
-			if ( message ) {
-				speak( message );
-			}
-		} );
-
 		return {
 			pageFailed, frame, frameName: DOWNLOAD_FRAME, choices, hidden, action, options, content, fields, showing,
-			failure: download.message,
-			dismiss: download.dismiss,
+			frameKey: download.frameKey,
+			dismiss,
 			select: computed( () => decodeEntities( __( '&mdash; Select &mdash;', 'default' ) ) ),
 			intro: computed( () => [
 				__( 'When you click the button below WordPress will create an XML file for you to save to your computer.', 'default' ),
@@ -108,8 +115,6 @@ export default {
 	template: `
 		<p v-if="pageFailed || ! action" class="wp-admin-export-failed">{{ $__( 'The Export page could not be loaded.', 'wp-admin-site' ) }}</p>
 		<div v-else class="wp-admin-export">
-			<div v-if="failure" class="notice notice-error is-dismissible"><p>{{ failure }}</p><button type="button" class="notice-dismiss" @click="dismiss"><span class="screen-reader-text">{{ $__( 'Dismiss this notice.', 'default' ) }}</span></button></div>
-
 			<p v-for="( text, index ) in intro" :key="index">{{ text }}</p>
 
 			<h2>{{ $__( 'Choose what to export', 'default' ) }}</h2>
@@ -190,7 +195,7 @@ export default {
 
 				<p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" :value="$__( 'Download Export File', 'default' )" /></p>
 			</form>
-			<iframe ref="frame" :name="frameName" hidden></iframe>
+			<iframe ref="frame" :key="frameKey" :name="frameName" hidden></iframe>
 		</div>
 	`,
 };

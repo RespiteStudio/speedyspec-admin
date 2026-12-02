@@ -55,8 +55,8 @@ test( 'copyPolicy falls back to writeText() when write() refuses', async () => {
 	expect( [ copied, clipboard.written.length ] ).toEqual( [ true, 1 ] );
 } );
 
-test( 'copyPolicy answers false, writing nothing, when no clipboard can be written', async () => {
-	const copied = await copyPolicy( panel(), { clipboard: null, ClipboardItem: FakeClipboardItem } );
+test( 'copyPolicy answers false, writing nothing, when no clipboard can be written and the document cannot copy', async () => {
+	const copied = await copyPolicy( panel(), { clipboard: null, ClipboardItem: FakeClipboardItem, document: null } );
 	expect( copied ).toBe( false );
 } );
 
@@ -76,4 +76,40 @@ test( 'copyPolicy answers false when every write fails', async () => {
 		},
 	};
 	expect( await copyPolicy( panel(), { clipboard, ClipboardItem: FakeClipboardItem } ) ).toBe( false );
+} );
+
+/** A document whose execCommand( 'copy' ) records the selected text and markup at that moment. */
+function recordingDocument( answer = true ) {
+	const seen = [];
+	document.execCommand = ( command ) => {
+		const selection = document.getSelection();
+		const holder = document.createElement( 'div' );
+		holder.append( selection.getRangeAt( 0 ).cloneContents() );
+		seen.push( { command, text: selection.toString(), html: holder.innerHTML } );
+		return answer;
+	};
+	return seen;
+}
+
+test( 'no Clipboard API (outside a secure context): execCommand( \'copy\' ) of the copy content without the tutorial, as classic', async () => {
+	const seen = recordingDocument();
+	const element = panel();
+	const copied = await copyPolicy( element, { clipboard: undefined, ClipboardItem: undefined } );
+	expect( [ copied, seen.length, seen[ 0 ].command, seen[ 0 ].html.includes( 'privacy-policy-tutorial' ), seen[ 0 ].html.includes( 'Copied!' ), seen[ 0 ].text.includes( 'We collect the data shown.' ), seen[ 0 ].text.includes( 'A tutorial.' ) ] ).toEqual( [ true, 1, 'copy', false, false, true, false ] );
+	delete document.execCommand;
+} );
+
+test( 'no Clipboard API: the page is left as it was, the copy\'s holder gone and the selection empty', async () => {
+	recordingDocument();
+	const element = panel();
+	const before = document.body.innerHTML;
+	await copyPolicy( element, { clipboard: undefined, ClipboardItem: undefined } );
+	expect( [ document.body.innerHTML, document.getSelection().rangeCount === 0 || document.getSelection().toString() === '' ] ).toEqual( [ before, true ] );
+	delete document.execCommand;
+} );
+
+test( 'no Clipboard API: an execCommand that copies nothing answers false', async () => {
+	recordingDocument( false );
+	expect( await copyPolicy( panel(), { clipboard: undefined, ClipboardItem: undefined } ) ).toBe( false );
+	delete document.execCommand;
 } );

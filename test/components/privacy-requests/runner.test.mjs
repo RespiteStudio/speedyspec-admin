@@ -203,3 +203,46 @@ test( 'a run is dropped when new page data comes: no state and no results from t
 	await settle();
 	expect( [ shownState( download( wrapper, 8 ) ), wrapper.find( 'tr.request-results' ).exists(), wrapper.record.assigned ] ).toEqual( [ [ 'export-personal-data-idle' ], false, [] ] );
 } );
+
+test( 'a run stops when the page goes away: no step posted after it, and no file followed', async () => {
+	let release = null;
+	api.respondWith( () => new Promise( ( resolve ) => {
+		release = () => resolve( { done: true, url: URL_ZIP } );
+	} ) );
+	const wrapper = await mountRequests( requestsData( EXPORT, { runners: { count: 2 } } ) );
+	await download( wrapper, 8 ).find( '.export-personal-data-idle button' ).trigger( 'click' );
+	await settle();
+	wrapper.unmount();
+	release();
+	await settle( 8 );
+	expect( [ api.calls.length, wrapper.record.assigned ] ).toEqual( [ 1, [] ] );
+} );
+
+test( 'a last step answered after the page went away: the file is not followed', async () => {
+	let release = null;
+	api.respondWith( () => new Promise( ( resolve ) => {
+		release = () => resolve( { done: true, url: URL_ZIP } );
+	} ) );
+	const wrapper = await mountRequests( requestsData( EXPORT, { runners: { count: 1 } } ) );
+	await download( wrapper, 8 ).find( '.export-personal-data-idle button' ).trigger( 'click' );
+	await settle();
+	wrapper.unmount();
+	release();
+	await settle( 8 );
+	expect( [ api.calls.length, wrapper.record.assigned ] ).toEqual( [ 1, [] ] );
+} );
+
+test( 'a next step\'s run (Send export link) leaves the row actions without processing, as classic\'s .parents( \'.row-actions\' ) finds none', async () => {
+	let release = null;
+	api.respondWith( () => new Promise( ( resolve ) => {
+		release = () => resolve( { done: true } );
+	} ) );
+	const wrapper = await mountRequests( requestsData( EXPORT, { runners: { count: 1 } } ) );
+	const step = wrapper.find( '#request-8 td.column-next_steps .export-personal-data' );
+	await step.find( '.export-personal-data-idle button' ).trigger( 'click' );
+	await settle();
+	const during = [ shownState( step ), wrapper.find( '#request-8 .row-actions' ).classes( 'processing' ) ];
+	release();
+	await settle();
+	expect( during ).toEqual( [ [ 'export-personal-data-processing' ], false ] );
+} );

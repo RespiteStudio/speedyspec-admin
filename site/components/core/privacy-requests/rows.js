@@ -98,8 +98,11 @@ const Email = {
 			}
 			return shown;
 		};
+		// privacy-tools.js marks `.row-actions` processing from a row action's click only: a run
+		// started from Next steps finds no `.row-actions` among its parents.
+		const rowProcessing = () => props.processing && actions().some( ( action ) => action.run && props.phaseOf( props.item.id, action.run ) === 'processing' );
 		return {
-			actions, text, mailtoHref,
+			actions, text, mailtoHref, rowProcessing,
 			onComplete: ( action, event ) => {
 				event?.preventDefault?.();
 				emit( 'act', props.item, { kind: 'complete', request: action.complete.request } );
@@ -108,7 +111,7 @@ const Email = {
 		};
 	},
 	template: `
-		<a :href="mailtoHref( item.mailto )">{{ text( item.email ) }}</a>{{ ' ' }}<div :class="[ 'row-actions', { processing } ]"><span v-for="( action, index ) in actions()" :key="action.key" :class="action.key"><span v-if="action.complete"><a href="#" class="complete-request" :aria-label="text( action.complete.label )" @click="onComplete( action, $event )">{{ text( labels.complete ) }}</a></span><RunnerAction v-else :action="action.run" :texts="labels[ action.run ] ?? {}" :phase="phaseOf( item.id, action.run )" :progress="progressOf( item.id, action.run )" @run="onRun( action )" />{{ index < actions().length - 1 ? ' | ' : '' }}</span></div>
+		<a :href="mailtoHref( item.mailto )">{{ text( item.email ) }}</a>{{ ' ' }}<div :class="[ 'row-actions', { processing: rowProcessing() } ]"><span v-for="( action, index ) in actions()" :key="action.key" :class="action.key"><span v-if="action.complete"><a href="#" class="complete-request" :aria-label="text( action.complete.label )" @click="onComplete( action, $event )">{{ text( labels.complete ) }}</a></span><RunnerAction v-else :action="action.run" :texts="labels[ action.run ] ?? {}" :phase="phaseOf( item.id, action.run )" :progress="progressOf( item.id, action.run )" @run="onRun( action )" />{{ index < actions().length - 1 ? ' | ' : '' }}</span></div>
 	`,
 };
 
@@ -153,7 +156,8 @@ const NextStep = {
  * `{ kind: 'run', action }`.
  *
  * Props: `item`, `column`, `labels` (the page data's), `phaseOf( id, action )`,
- * `progressOf( id, action )` and `processing` (whether the row's run is going).
+ * `progressOf( id, action )` and `processing` (whether the row's run is going; the row actions
+ * show it only for a run of one of them).
  */
 export default {
 	name: 'PrivacyRequestCell',

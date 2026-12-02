@@ -305,3 +305,53 @@ test( 'an unreachable WordPress is not reported as aborted', async () => {
 	const { fetch } = recorder( new TypeError( 'Failed to fetch' ) );
 	await assert.rejects( createApi( { fetch } ).get( 'wp-admin/v1/notices', {}, { timeout: 1000 } ), ( error ) => error.code === 'admin_upstream_unreachable' );
 } );
+
+test( 'extra headers sent: GET and POST send the `headers` option with the request (a Site Health test\'s)', async () => {
+	const { fetch, calls } = recorder( respond( 200, { ok: true } ) );
+	const api = createApi( { fetch } );
+	api.setNonce( 'n1' );
+	await api.get( 'wp-admin/v1/site-health/tests/authorization_header', undefined, { headers: { Authorization: 'Basic dXNlcjpwd2Q=' } } );
+	await api.post( 'wp-admin/v1/site-health/result', { counts: {} }, { headers: { 'X-Detached-Fixture': '1' } } );
+	assert.equal( calls[ 0 ].url, '/wp-json/wp-admin/v1/site-health/tests/authorization_header' );
+	assert.equal( calls[ 0 ].init.headers.Authorization, 'Basic dXNlcjpwd2Q=' );
+	assert.equal( calls[ 0 ].init.headers[ 'X-WP-Nonce' ], 'n1' );
+	assert.equal( calls[ 1 ].init.headers[ 'X-Detached-Fixture' ], '1' );
+	assert.equal( calls[ 1 ].init.body, '{"counts":{}}' );
+} );
+
+test( 'reserved headers kept: an extra header never replaces Accept, Content-Type or X-WP-Nonce, whatever its case', async () => {
+	const { fetch, calls } = recorder( respond( 200, { ok: true } ) );
+	const api = createApi( { fetch } );
+	api.setNonce( 'n1' );
+	await api.post( 'wp-admin/v1/thing', { a: 1 }, { headers: { accept: 'text/html', 'CONTENT-TYPE': 'text/plain', 'x-wp-nonce': 'forged', 'X-Other': 'yes' } } );
+	const sent = calls[ 0 ].init.headers;
+	assert.deepEqual( Object.keys( sent ).map( ( name ) => name.toLowerCase() ).sort(), [ 'accept', 'content-type', 'x-other', 'x-wp-nonce' ] );
+	assert.equal( sent.Accept, 'application/json' );
+	assert.equal( sent[ 'Content-Type' ], 'application/json' );
+	assert.equal( sent[ 'X-WP-Nonce' ], 'n1' );
+	assert.equal( sent[ 'X-Other' ], 'yes' );
+} );
+
+test( 'invalid name refused: a header name outside the HTTP token grammar, or a value with a line break, refuses the request before fetch', async () => {
+	const { fetch, calls } = recorder( respond( 200, { ok: true } ) );
+	const api = createApi( { fetch } );
+	for ( const headers of [ { 'Bad Name': '1' }, { 'X-A:': '1' }, { '': '1' }, { 'X-é': '1' }, { 'X-Split': 'a\r\nX-Injected: 1' } ] ) {
+		await assert.rejects( api.get( 'wp-admin/v1/router', undefined, { headers } ), ( error ) => error instanceof ApiError && error.status === 0 && error.code === 'admin_invalid_header' );
+		await assert.rejects( api.post( 'wp-admin/v1/thing', {}, { headers } ), ( error ) => error instanceof ApiError && error.code === 'admin_invalid_header' );
+	}
+	assert.equal( calls.length, 0 );
+	// A list (PHP's empty array) or no headers sends none.
+	await api.get( 'wp-admin/v1/router', undefined, { headers: [] } );
+	assert.deepEqual( Object.keys( calls[ 0 ].init.headers ), [ 'Accept' ] );
+} );
+
+test( 'an error carries the answer\'s headers, e.g. the attachment of a failed image upload', async () => {
+	const { fetch } = recorder( respond( 500, { code: 'internal_server_error', message: 'Critical.' }, { 'x-wp-upload-attachment-id': '77' } ), respond( 0, undefined ) );
+	const api = createApi( { fetch } );
+	await assert.rejects( api.post( 'wp-admin/v1/media/upload', {} ), ( error ) => {
+		assert.ok( error instanceof ApiError );
+		assert.equal( error.headers.get( 'X-WP-Upload-Attachment-ID' ), '77' );
+		return true;
+	} );
+	assert.equal( new ApiError( { status: 0, code: 'x', message: '' } ).headers, null );
+} );

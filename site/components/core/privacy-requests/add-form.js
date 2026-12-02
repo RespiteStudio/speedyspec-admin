@@ -13,14 +13,17 @@ const text = ( value ) => ( value === null || value === undefined ? '' : String(
  * (`#send_confirmation_email`, checked) and Send Request (`#submit`). The texts are the data's
  * (`form`). The browser's own check of the required field runs before the form is submitted.
  *
- * Props: `form` (the texts) and `resets` (a number the page raises to clear the form after an
- * answer, as the classic screen comes back empty). Emits `send( { user, confirm } )`.
+ * Props: `form` (the texts), `resets` (a number the page raises to clear the form after an
+ * answer, as the classic screen comes back empty) and `sending` (a send is on its way: Send
+ * Request is marked disabled and a second submit, a double Enter say, sends nothing). Emits
+ * `send( { user, confirm } )`.
  */
 export default {
 	name: 'PrivacyRequestAddForm',
 	props: {
 		form: { type: Object, required: true },
 		resets: { type: Number, default: 0 },
+		sending: { type: Boolean, default: false },
 	},
 	emits: [ 'send' ],
 	setup( props, { emit } ) {
@@ -32,7 +35,11 @@ export default {
 		} );
 		return {
 			user, confirm, text,
-			submit: () => emit( 'send', { user: user.value, confirm: confirm.value } ),
+			submit: () => {
+				if ( ! props.sending ) {
+					emit( 'send', { user: user.value, confirm: confirm.value } );
+				}
+			},
 		};
 	},
 	template: `
@@ -59,7 +66,7 @@ export default {
 				</tr>
 			</table>
 			<p class="submit">
-				<input type="submit" name="submit" id="submit" class="button" :value="text( form.submit )" />
+				<input type="submit" name="submit" id="submit" :class="[ 'button', { disabled: sending } ]" :aria-disabled="sending ? 'true' : null" :value="text( form.submit )" />
 			</p>
 			</div>
 		</form>

@@ -166,7 +166,8 @@ export async function followAnswer( { router, where }, answer, options = undefin
  * - `where()`: the location shown (`pageLocation` when provided: tests), else the document's,
  *   else `pathname` on localhost.
  * - `say( message, { focus } )`: an error in a page notice, spoken; the notice takes the focus
- *   (unless `focus` is false), so a screen-reader user lands on it as on the spoken text.
+ *   (unless `focus` is false), so a screen-reader user lands on it as on the spoken text. It
+ *   resolves to the notice's id (for `notices.dismiss()`), or null.
  * - `failed( reason, what, { focus } )`: a failed request, logged with `what` and said through
  *   say() with the page's failure text.
  * - `follow( answer, options )`: followAnswer() from the location shown.
@@ -193,6 +194,7 @@ export function usePageActions( { pathname, failureText: textOf = failureText, f
 			await nextTick();
 			globalThis.document?.getElementById?.( noticeElementId( id ) )?.focus?.();
 		}
+		return typeof id === 'string' ? id : null;
 	}
 
 	function failed( reason, what, options = {} ) {

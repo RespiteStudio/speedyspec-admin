@@ -94,6 +94,7 @@ test( 'Interpolate decodes the character references of the source string', () =>
 	const view = render( { text: 'Example: &#8220;%s.&#8221; &amp; &hellip; &#x2014;', args: [ 'Just another WordPress site' ] } );
 	assert.equal( view.text(), 'Example: “Just another WordPress site.” & … —' );
 	assert.equal( decodeEntities( '&lt;b&gt; &unknown; &#0;' ), '<b> &unknown; &#0;' );
+	assert.equal( decodeEntities( '&rarr;' ), '→' );
 } );
 
 test( 'interpolate() closes an unclosed tag and keeps a stray closing tag as text', () => {

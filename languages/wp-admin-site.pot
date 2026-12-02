@@ -78,7 +78,7 @@ msgstr ""
 msgid "Dismiss this notice."
 msgstr ""
 
-#: site/runtime/PageHost.js:251
+#: site/runtime/PageHost.js:281
 #: site/runtime/Shell.js:26
 msgid "Error"
 msgstr ""
@@ -186,8 +186,20 @@ msgstr ""
 msgid "The Authorize Application request could not be loaded."
 msgstr ""
 
-#: site/components/core/export.js:109
+#: site/components/core/revisions.js:213
+msgid "The Compare Revisions page could not be loaded."
+msgstr ""
+
+#: site/components/core/export.js:116
 msgid "The Export page could not be loaded."
+msgstr ""
+
+#: site/components/core/my-sites.js:118
+msgid "The My Sites page could not be loaded."
+msgstr ""
+
+#: site/components/core/press-this.js:175
+msgid "The Press This page could not be loaded."
 msgstr ""
 
 #: site/components/core/privacy-policy-guide.js:87
@@ -198,6 +210,10 @@ msgstr ""
 msgid "The Tools page could not be loaded."
 msgstr ""
 
+#: site/components/core/media-new.js:296
+msgid "The Upload New Media page could not be loaded."
+msgstr ""
+
 #: site/components/core/edit-comments.js:546
 msgid "The comments could not be loaded."
 msgstr ""
@@ -206,7 +222,7 @@ msgstr ""
 msgid "The file editor could not be loaded."
 msgstr ""
 
-#: site/components/core/import.js:291
+#: site/components/core/import.js:296
 msgid "The importers could not be loaded."
 msgstr ""
 
@@ -222,7 +238,11 @@ msgstr ""
 msgid "The media files could not be loaded."
 msgstr ""
 
-#: site/components/core/privacy-requests.js:198
+#: site/components/core/nav-menus.js:366
+msgid "The menus could not be loaded."
+msgstr ""
+
+#: site/components/core/privacy-requests.js:210
 msgid "The personal data requests could not be loaded."
 msgstr ""
 
@@ -266,6 +286,10 @@ msgstr ""
 msgid "The users could not be loaded."
 msgstr ""
 
+#: site/components/core/widgets.js:638
+msgid "The widgets could not be loaded."
+msgstr ""
+
 #: site/components/core/options-general.js:144
 #: site/components/core/options-general.js:149
 msgid "This address is set in the site configuration file and cannot be changed here."
@@ -299,7 +323,7 @@ msgstr ""
 msgid "This screen does not save the fields plugins add to this form."
 msgstr ""
 
-#: site/runtime/PageHost.js:221
+#: site/runtime/PageHost.js:225
 msgid "This screen is not available yet."
 msgstr ""
 

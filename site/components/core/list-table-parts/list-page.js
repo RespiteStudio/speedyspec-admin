@@ -25,9 +25,9 @@ export const hiddenKeysOf = ( data ) => list( data?.columns ).filter( ( column )
  * injects what the page is given (`router`, `notices`, `speak`, `screenOptions`, `pageLocation`),
  * and its own data watcher runs before the page's.
  *
- * On each new data it drops the answers still on their way, reads the hidden columns again and
- * offers the frame the table's Screen Options again; while the page is shown the body has
- * `bodyClasses()`; on unmount the answers are dropped, the classes removed and Screen Options
+ * On each new visit it drops the answers still on their way; on each new data it reads the
+ * hidden columns again and offers the frame the table's Screen Options again; while the page is
+ * shown the body has `bodyClasses()`; on unmount the answers are dropped, the classes removed and Screen Options
  * withdrawn.
  *
  * @param {object} props                   The page's props (`data`).
@@ -45,9 +45,13 @@ export const hiddenKeysOf = ( data ) => list( data?.columns ).filter( ( column )
  *        WordPress answers where the list goes next in that admin. Default `site`.
  * @param {boolean} [options.focusFailures] Whether a failure's page notice takes the focus, as on
  *        the Users and Profile pages (page-chrome.js usePageActions()). Default false.
+ * @param {() => *} [options.visit] What a new visit changes (a navigation, a refresh): when it
+ *        changes the answers still on their way are dropped. Default `props.data`. A page that
+ *        shows its own writes' answers as `props.data` (the request lists) gives the router's data
+ *        here, so one write's answer does not drop another's.
  * @return {object} See the returned names.
  */
-export function useListPage( props, { screenId, pathname, bodyClasses = () => [], blocked = () => false, onAnswer = () => {}, failureText = null, focusFailures = false, context = 'site' } ) {
+export function useListPage( props, { screenId, pathname, bodyClasses = () => [], blocked = () => false, onAnswer = () => {}, failureText = null, focusFailures = false, context = 'site', visit = () => props.data } ) {
 	const broken = () => __( 'An error occurred while processing your request. Please try again later.', 'default' );
 	// The API's message is text: shown as it is, never decoded again.
 	const errorText = ( error, fallback = broken() ) => ( failureText ? failureText( error, fallback ) : ( typeof error?.message === 'string' && error.message !== '' ? error.message : fallback ) );
@@ -173,8 +177,8 @@ export function useListPage( props, { screenId, pathname, bodyClasses = () => []
 		}
 	}
 
+	watch( visit, () => answers.reset() );
 	watch( () => props.data, ( data ) => {
-		answers.reset();
 		hiddenKeys.value = hiddenKeysOf( data );
 		offerScreenOptions();
 	} );

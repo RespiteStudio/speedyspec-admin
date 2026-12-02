@@ -16,8 +16,9 @@
  * 1.11.0: LegacyHtml instances run their scripts one at a time, in document order, whichever was mounted or ready first.
  * 1.12.0: A LegacyHtml turn never holds up another instance (refill, unmount, failure; `HOLD_MS` for one not ready).
  * 1.12.1: LegacyHtml neither runs nor waits for scripts a module browser never runs (`nomodule`, legacy `for`/`event`); a turn is bounded by `TURN_MS`; a replaced fill dispatches no event.
+ * 1.13.0: decodeEntities/Interpolate know the named reference rarr (trunk's 1.11.0, renumbered when the Network batch merged).
  */
-export const VERSION = '1.12.1';
+export const VERSION = '1.13.0';
 
 export { default as Button } from './Button.js';
 export { default as Notice } from './Notice.js';

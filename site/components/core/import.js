@@ -129,8 +129,13 @@ export default {
 		function succeed( job, answer ) {
 			const info = jobInfo.get( job.key ) ?? {};
 			emit( 'saved', answer );
-			const id = showImporter( answer ) ?? info.id ?? null;
-			installed.value = { id };
+			// The notice's Run importer runs the row's new action: without a listed importer in the
+			// answer the row keeps Install Now, so no notice offers to run it.
+			const id = showImporter( answer );
+			if ( id === null ) {
+				console.warn( 'The install answer names no listed importer:', answer, info.id ?? null );
+			}
+			installed.value = id === null ? null : { id };
 			speak( __( 'Installation completed successfully.', 'default' ) );
 			announce( 'wp-importer-install-success', { install: 'plugin', slug: text( answer?.slug ) || job.key, pluginName: text( answer?.pluginName ), plugin: text( answer?.plugin ), activateUrl: '' } );
 			finish( job );

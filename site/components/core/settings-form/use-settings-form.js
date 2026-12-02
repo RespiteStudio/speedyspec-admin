@@ -53,14 +53,21 @@ import { createFormState } from './state.js';
  *                                            the site has and that are not fixed are sent.
  * @param {Function} [options.onSaved]        Called with the settings and the posted body after a
  *                                            successful save, before focus moves; may be async.
+ * @param {Function} [options.settingsOf]     Additive (Network Settings). Called with the page data,
+ *                                            a save's answer (without its notices) or the settings of
+ *                                            a partial save; returns the settings the form reads, the
+ *                                            field values at the top level, for a screen whose data
+ *                                            gives them elsewhere (in sections). Pure. Default: the
+ *                                            data as it is.
  * @return {object} State and functions for the template.
  */
-export function useSettingsForm( { data, route, fields, keepInput = [], controlIds = {}, checkboxValues = {}, classicFields, onSaved } ) {
+export function useSettingsForm( { data, route, fields, keepInput = [], controlIds = {}, checkboxValues = {}, classicFields, onSaved, settingsOf = ( given ) => given } ) {
 	const notices = inject( 'notices', null );
 	const pageState = inject( 'pageState', null );
 	const state = createFormState( { fields, keepInput, controlIds } );
 
-	const initial = data();
+	let shownFrom = data(); // The data or answer last shown, as given.
+	const initial = settingsOf( shownFrom );
 
 	/** The form values of a settings answer: checkboxes with an on-value become booleans. */
 	function formValues( settings ) {
@@ -100,6 +107,8 @@ export function useSettingsForm( { data, route, fields, keepInput = [], controlI
 	watch( dirty, ( value ) => pageState?.setDirty( value ), { immediate: true } );
 
 	function show( next ) {
+		shownFrom = next;
+		next = settingsOf( next );
 		settings.value = next;
 		saved.value = formValues( next );
 		for ( const key of Object.keys( values ) ) {
@@ -112,7 +121,7 @@ export function useSettingsForm( { data, route, fields, keepInput = [], controlI
 
 	// A new page entry (the router's answer again, e.g. after the language changed).
 	watch( data, ( next ) => {
-		if ( next && next !== settings.value ) {
+		if ( next && next !== shownFrom ) {
 			errors.value = {};
 			errorMarkup.value = {};
 			show( next );

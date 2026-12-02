@@ -142,6 +142,9 @@ export const CORE_PAGE_PATHS = [
 	'site/components/core/network-themes/',
 	// The table and rows the network Themes list shares with Edit Site's Themes tab (WP_MS_Themes_List_Table).
 	'site/components/core/ms-themes-parts/',
+	// The network admin's Network Settings (network/settings.php, network_settings_add_js()).
+	'site/components/core/network-settings.js',
+	'site/components/core/network-settings/',
 ];
 
 /** Whether `path` (site-relative, with `/`) belongs to a converted core page. */

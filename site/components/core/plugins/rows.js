@@ -6,7 +6,8 @@ import { safeUrl } from '../../../kit/url.js';
 import Format from '../dashboard-parts/format.js';
 import { adminHref } from '../dashboard-parts/links.js';
 import { useSelection } from '../list-table-parts/selection.js';
-import AutoUpdates from './auto-updates.js';
+import HeaderRow, { checkboxId, columnCount } from '../list-table-parts/table-header.js';
+import AutoUpdates from '../package-parts/auto-updates.js';
 import UpdateRow from './update-row.js';
 
 /*
@@ -60,52 +61,6 @@ export function strongFormat( format ) {
 	const match = /^([\s\S]*?)<strong>([\s\S]*?)<\/strong>([\s\S]*?)%(?:1\$)?s([\s\S]*)$/.exec( String( format ?? '' ) );
 	return match ? { before: match[ 1 ], lead: match[ 2 ], middle: match[ 3 ], after: match[ 4 ] } : null;
 }
-
-/** The classes of a header cell, as print_column_headers() gives them for this table. Pure. */
-export function headerClasses( column ) {
-	const classes = [ 'manage-column', 'column-' + column.key ];
-	if ( column.hidden ) {
-		classes.push( 'hidden' );
-	}
-	if ( column.key === 'cb' ) {
-		classes.push( 'check-column' );
-	}
-	if ( column.primary ) {
-		classes.push( 'column-primary' );
-	}
-	return classes;
-}
-
-/** The number of columns shown (get_column_count()): the colspan of the rows after a row. Pure. */
-export const columnCount = ( columns ) => list( columns ).filter( ( column ) => ! column.hidden ).length;
-
-/** The id of a row's checkbox: classic's `checkbox_` and a name made of the file. Pure. */
-export const checkboxId = ( file ) => 'checkbox_' + text( file ).replace( /[^A-Za-z0-9_-]/g, '_' );
-
-/** A header row (thead with ids and select-all 1, tfoot without ids and select-all 2). */
-const HeaderRow = {
-	name: 'PluginsHeaderRow',
-	components: { InlineMarkup },
-	props: {
-		columns: { type: Array, required: true },
-		withId: { type: Boolean, default: false },
-		counter: { type: Number, required: true },
-		selectAll: { type: Boolean, default: true },
-		allSelected: { type: Boolean, default: false },
-	},
-	emits: [ 'select-all' ],
-	setup() {
-		return { headerClasses };
-	},
-	template: `
-		<tr>
-			<template v-for="column in columns" :key="column.key">
-				<td v-if="column.key === 'cb'" :id="withId ? 'cb' : null" :class="headerClasses( column )"><template v-if="selectAll"><input :id="'cb-select-all-' + counter" type="checkbox" :checked="allSelected" @click="$emit( 'select-all', $event )" /><label :for="'cb-select-all-' + counter"><!-- translators: Hidden accessibility text. --><span class="screen-reader-text">{{ $__( 'Select All', 'default' ) }}</span></label></template></td>
-				<th v-else scope="col" :id="withId ? column.key : null" :class="headerClasses( column )"><InlineMarkup :html="column.label ?? ''" /></th>
-			</template>
-		</tr>
-	`,
-};
 
 /** The description cell's content: the description, the meta line, the dependencies, after meta, the paused notice. */
 const Description = {
@@ -269,7 +224,7 @@ export default {
 										<button type="button" class="toggle-row" @click="toggleRow( item.file )"><span class="screen-reader-text">{{ $__( 'Show more details', 'default' ) }}</span></button>
 									</th>
 									<td v-else-if="column.key === 'description'" :class="cellClass( column, [ 'column-description', 'desc' ] )"><Description :item="item" @details="onDetails" /></td>
-									<td v-else-if="column.key === 'auto-updates' && item.autoUpdate" :class="cellClass( column, [ 'column-auto-updates' ] )"><AutoUpdates :item="item" :state="autoStates[ item.file ] ?? null" @toggle="onToggle" @filtered="onFiltered" /></td>
+									<td v-else-if="column.key === 'auto-updates' && item.autoUpdate" :class="cellClass( column, [ 'column-auto-updates' ] )"><AutoUpdates :item="item" :toggle="item.autoUpdate.request ?? null" :state="autoStates[ item.file ] ?? null" @toggle="onToggle" @filtered="onFiltered" /></td>
 									<td v-else-if="column.key !== 'auto-updates'" :class="cellClass( column, [ column.key, 'column-' + column.key ] )"><LegacyHtml v-if="cellHtml( item, column )" :html="cellHtml( item, column )" /></td>
 								</template>
 							</tr>

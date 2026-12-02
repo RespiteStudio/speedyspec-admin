@@ -160,10 +160,11 @@ export function host( location = { origin: 'http://localhost', pathname: '/wp-ad
 
 /**
  * Mounts the Plugins list page (`core/plugins`) with `data` (or a ref of it, so that a test can
- * give the mounted page new data); `provide` adds to what it injects.
+ * give the mounted page new data); `provide` adds to what it injects; `page` is the router's page
+ * (the network copy's is `network/plugins.php`).
  */
-export async function mountPlugins( data = pluginsData(), record = host(), provide = {} ) {
-	const wrapper = mountPart( { render: () => h( Contracted, { id: 'core/plugins', data: isRef( data ) ? data.value : data, page: { path: 'plugins.php', title: 'Plugins' } } ) }, {
+export async function mountPlugins( data = pluginsData(), record = host(), provide = {}, page = { path: 'plugins.php', title: 'Plugins' } ) {
+	const wrapper = mountPart( { render: () => h( Contracted, { id: 'core/plugins', data: isRef( data ) ? data.value : data, page } ) }, {
 		provide: { ...record.provide, ...provide },
 		attachTo: document.body,
 	} );

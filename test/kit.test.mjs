@@ -13,9 +13,9 @@ test( 'the kit exports exactly its twelve components and its version', () => {
 	assert.deepEqual( Object.keys( kit ).sort(), [ 'Button', 'CheckboxField', 'FormTable', 'InertHtml', 'InlineMarkup', 'Interpolate', 'LegacyHtml', 'Notice', 'RadioGroup', 'SelectField', 'Spinner', 'TextField', 'VERSION' ] );
 } );
 
-test( 'the kit version is semantic and 1.10.0: InlineMarkup (1.1), Interpolate function tags (1.2), LegacyHtml screen assets (1.3), style media and inline CSS (1.4), styles scoped to the component (1.5), InertHtml (1.6), InlineMarkup spans (1.7), LegacyHtml tbody (1.8), InertHtml classes and linkTarget (1.9), then InertHtml refilling only on changed values (1.10)', () => {
+test( 'the kit version is semantic and 1.13.0: InlineMarkup (1.1), Interpolate function tags (1.2), LegacyHtml screen assets (1.3), style media and inline CSS (1.4), styles scoped to the component (1.5), InertHtml (1.6), InlineMarkup spans (1.7), LegacyHtml tbody (1.8), InertHtml classes and linkTarget (1.9), InertHtml refilling only on changed values (1.10), LegacyHtml scripts in document order across instances (1.11), then turns that never hold up another instance (1.12), scripts that never load no longer holding the queue (1.12.1), then the named reference rarr (1.13)', () => {
 	assert.match( kit.VERSION, /^\d+\.\d+\.\d+$/ );
-	assert.equal( kit.VERSION, '1.11.0' );
+	assert.equal( kit.VERSION, '1.13.0' );
 } );
 
 /** Renders `component` with `props` and collects update:modelValue payloads. */

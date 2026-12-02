@@ -5,7 +5,7 @@ import { __, sprintf } from '../../runtime/text.js';
 import LegacyHtml from '../../kit/LegacyHtml.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 import { adminHref } from './dashboard-parts/links.js';
-import { DieError, failureText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, contextRoute, failureText, usePageActions, usePageChrome } from './list-table-parts/page-chrome.js';
 import { usePackageQueue } from './package-parts/runner.js';
 import { announce } from './package-parts/events.js';
 import { useCredentials } from './package-parts/credentials.js';
@@ -127,10 +127,26 @@ export function mergeCard( shown, part ) {
 	return merged;
 }
 
-/** The admin path of a query of the screen, or of the screen. Pure. */
-export const installPath = ( params = {} ) => {
+/**
+ * The admin context of Add Themes, from its data: `network` for the network admin's copy
+ * (`network/theme-install.php`), else `site`. Pure.
+ *
+ * @param {object} data The page's data.
+ * @return {'site'|'network'} The context.
+ */
+export const installContext = ( data ) => ( data?.context === 'network' ? 'network' : 'site' );
+
+/**
+ * The admin path of a query of the screen, or of the screen, in an admin context (the network
+ * admin's `network/theme-install.php`, or the site's). Pure.
+ *
+ * @param {object} [params]  The query.
+ * @param {string} [context] The page's admin context (installContext()). Default `site`.
+ * @return {string} The admin path.
+ */
+export const installPath = ( params = {}, context = 'site' ) => {
 	const query = new URLSearchParams( params ).toString();
-	return 'theme-install.php' + ( query === '' ? '' : '?' + query );
+	return ( context === 'network' ? 'network/' : '' ) + 'theme-install.php' + ( query === '' ? '' : '?' + query );
 };
 
 /**
@@ -161,6 +177,13 @@ export const installPath = ( params = {} ) => {
  * - The upload runs through package-parts/upload-flow.js (`themes/upload`, `themezip`).
  * - Get Favorites stores the username, then reads the favorites of it.
  *
+ * In the network admin (`network/theme-install.php`, the data's `context` `network`) the same page
+ * runs the network's Add Themes: the addresses it shows are the network's, and the routes it
+ * builds itself (`themes/directory`, `themes/favorites-user`, `themes/upload*`) carry
+ * `context=network` (contextRoute()); the requests WordPress gives carry it already. An installed
+ * theme's button there is Network Enable (`action` `activate`, the network Themes list's status
+ * request), posted as given and its answer followed, as Activate is.
+ *
  * Leaving the page while a package job runs or waits asks updates.js's question first
  * (package-parts/leave-warning.js). Answers are dropped when a new visit starts or the page
  * unmounts. A failed write is WordPress's message: in a page notice, or on the card, as updates.js
@@ -178,10 +201,14 @@ export default {
 		const { pageFailed } = usePageChrome( props );
 		const refusal = computed( () => ( props.data?.refusal && typeof props.data.refusal === 'object' ? props.data.refusal : null ) );
 		const elsewhere = computed( () => typeof props.data?.location === 'string' && props.data.location !== '' );
-		const { router, speak, where, failed, follow } = usePageActions( { pathname: '/wp-admin/theme-install.php', failureText, focusFailures: false } );
+		// The admin the page runs in, for the page shown: a visit is a new page (PageHost keys it).
+		const context = installContext( props.data );
+		const { router, speak, where, failed, follow } = usePageActions( { pathname: '/wp-admin/' + installPath( {}, context ), failureText, focusFailures: false } );
 		const credentials = useCredentials();
 		const { navigate, fatalTarget, announceDropped } = usePackagePage( { router, where, type: 'theme' } );
-		const upload = useUploadFlow( { api, credentials, follow, failed, onAnswer: ( answer ) => emit( 'saved', answer ), type: 'theme' } );
+		const upload = useUploadFlow( { api, credentials, follow, failed, onAnswer: ( answer ) => emit( 'saved', answer ), type: 'theme', context } );
+		/** The page's own address of a query, in its context. */
+		const pagePath = ( params ) => installPath( params, context );
 		const errorText = ( error ) => failureText( error );
 
 		const labels = computed( () => ( props.data?.labels && typeof props.data.labels === 'object' ? props.data.labels : {} ) );
@@ -269,6 +296,15 @@ export default {
 
 		// The directory (theme.js's collection query) ----------------------------------------------
 
+		/** `GET themes/directory`; in the network admin the query rides in the route, where the context joins it. */
+		function readDirectory( params ) {
+			if ( context !== 'network' ) {
+				return api.get( DIRECTORY, params );
+			}
+			const query = new URLSearchParams( params ).toString();
+			return api.get( contextRoute( DIRECTORY + ( query === '' ? '' : '?' + query ), context ) );
+		}
+
 		/** Reads a page of the directory: the first page replaces the cards, a later one adds to them. */
 		async function read( request, page = 1 ) {
 			const at = ++readAt;
@@ -283,7 +319,7 @@ export default {
 			}
 			let answer;
 			try {
-				answer = await api.get( DIRECTORY, directoryParams( request, page ) );
+				answer = await readDirectory( directoryParams( request, page ) );
 			} catch ( error ) {
 				if ( at !== readAt ) {
 					return;
@@ -370,7 +406,7 @@ export default {
 		function onSort( key, event ) {
 			event?.preventDefault?.();
 			if ( showTab( key ) ) {
-				address( installPath( { browse: key } ) );
+				address( pagePath( { browse: key } ) );
 			}
 		}
 
@@ -401,7 +437,7 @@ export default {
 		function runSearch( value ) {
 			searchTimer = null;
 			if ( showSearch( value ) ) {
-				address( 'theme-install.php?search=' + encodeURIComponent( value ), { replace: true } );
+				address( pagePath( {} ) + '?search=' + encodeURIComponent( value ), { replace: true } );
 			}
 		}
 
@@ -428,7 +464,7 @@ export default {
 				return;
 			}
 			term.value = '';
-			address( 'theme-install.php' );
+			address( pagePath( {} ) );
 			drawer.value = ! drawer.value;
 		}
 
@@ -566,7 +602,7 @@ export default {
 				return;
 			}
 			openSlug.value = slug;
-			address( installPath( { theme: slug } ) );
+			address( pagePath( { theme: slug } ) );
 			if ( speakIt ) {
 				speak( sprintf( text( labels.value.themeViewed ), card.name ) );
 			}
@@ -588,7 +624,7 @@ export default {
 
 		function closePreview() {
 			if ( hidePreview() ) {
-				address( sort.value ? installPath( { browse: sort.value } ) : 'theme-install.php' );
+				address( pagePath( sort.value ? { browse: sort.value } : {} ) );
 			}
 		}
 
@@ -636,7 +672,7 @@ export default {
 			const at = generation;
 			favoritesBusy.value = true;
 			try {
-				const answer = await api.post( ROUTE + 'themes/favorites-user', { user } );
+				const answer = await api.post( contextRoute( ROUTE + 'themes/favorites-user', context ), { user } );
 				if ( at !== generation ) {
 					return;
 				}
@@ -715,7 +751,7 @@ export default {
 		onMounted( () => {
 			if ( replaceAddress ) {
 				replaceAddress = false;
-				address( installPath( { browse: sort.value } ), { replace: true } );
+				address( pagePath( { browse: sort.value } ), { replace: true } );
 			}
 		} );
 		onBeforeUnmount( () => {

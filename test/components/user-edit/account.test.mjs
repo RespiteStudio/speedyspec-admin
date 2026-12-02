@@ -218,3 +218,19 @@ test( 'unsaved password: the warning says the classic text and the page reports 
 	await settle();
 	expect( dirty.at( -1 ) ).toBe( false );
 } );
+
+test( 'context: on user/profile.php the sessions, reset and generate routes carry context=user', async () => {
+	api.respondWith( async () => ( { message: 'Done.', password: 'Next-generated-password-1' } ) );
+	const wrapper = await mountUserEdit( editData( { context: 'user' } ) );
+	await wrapper.find( '#destroy-sessions' ).trigger( 'click' );
+	await settle();
+	await wrapper.find( 'button#generate-reset-link' ).trigger( 'click' );
+	await settle();
+	await wrapper.find( 'button.wp-generate-pw' ).trigger( 'click' );
+	await settle();
+	expect( api.calls.map( ( call ) => [ call.method, call.route ] ) ).toEqual( [
+		[ 'DELETE', 'wp-admin/v1/users/9/sessions?context=user' ],
+		[ 'POST', 'wp-admin/v1/users/9/password-reset?context=user' ],
+		[ 'GET', 'wp-admin/v1/users/generate-password?context=user' ],
+	] );
+} );

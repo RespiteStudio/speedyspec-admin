@@ -1,5 +1,6 @@
 import { ref, shallowRef } from 'vue';
 import { ROUTE, fatalTarget } from './page-actions.js';
+import { contextRoute } from '../list-table-parts/page-chrome.js';
 
 /*
  * The upload of a package page, as update.php's upload step runs it: the package posted, then the
@@ -9,8 +10,10 @@ import { ROUTE, fatalTarget } from './page-actions.js';
  * package again with them; cancelled, the package is deleted and the form shows again.
  *
  * The routes and the form field follow the package type: `plugins/upload` with `pluginzip`, or
- * `themes/upload` with `themezip`, and `…/upload/{package}` for the package kept. Answers that
- * arrive after reset() are dropped.
+ * `themes/upload` with `themezip`, and `…/upload/{package}` for the package kept. These routes,
+ * which the flow builds itself, carry the page's admin context (contextRoute(): `context=network`
+ * in the network admin); a complete action's request is sent as WordPress gave it, its route
+ * carrying the context already. Answers that arrive after reset() are dropped.
  */
 
 const FIELDS = Object.freeze( { plugin: 'pluginzip', theme: 'themezip' } );
@@ -28,17 +31,20 @@ const route = ( path ) => ROUTE + String( path ?? '' ).replace( /^\/+/, '' );
  * @param {(error: object, what: string) => void} options.failed Says a failed request (useListPage()).
  * @param {(answer: object) => void} [options.onAnswer] Called with each answer (the page's `saved`).
  * @param {string} [options.type] The package type: `plugin` (default) or `theme`.
+ * @param {'site'|'network'} [options.context] The page's admin context (default `site`): the
+ *        routes the flow builds carry it.
  * @return {{result: import('vue').ShallowRef<object|null>, busy: import('vue').Ref<boolean>, submitUpload: Function, replaceUploaded: Function, cancelUploaded: Function, activateUploaded: Function, reset: Function}}
  *         `result` is the upload's answer shown in place of the form; `busy` is true while a
  *         request runs; `submitUpload( file )`, `replaceUploaded( comparison )`, `cancelUploaded()`
  *         and `activateUploaded( action )` are the form's and the result's actions; `reset()`
  *         drops the answers on their way and empties the result.
  */
-export function useUploadFlow( { api, credentials, follow, failed, onAnswer = () => {}, type = 'plugin' } ) {
+export function useUploadFlow( { api, credentials, follow, failed, onAnswer = () => {}, type = 'plugin', context = 'site' } ) {
 	const result = shallowRef( null );
 	const busy = ref( false );
-	const upload = route( type + 's/upload' );
-	const packageRoute = ( id ) => upload + '/' + id;
+	const base = route( type + 's/upload' );
+	const upload = contextRoute( base, context );
+	const packageRoute = ( id ) => contextRoute( base + '/' + id, context );
 	let generation = 0;
 
 	const keptPackage = () => {

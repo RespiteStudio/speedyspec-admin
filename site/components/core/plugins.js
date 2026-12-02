@@ -9,7 +9,7 @@ import { adminHref } from './dashboard-parts/links.js';
 import { bulkCheck } from './list-table-parts/list-form.js';
 import { useListPage } from './list-table-parts/list-page.js';
 import { useLiveSearch } from './list-table-parts/live-search.js';
-import { DieError, failureText, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, contextRoute, failureText, usePageChrome } from './list-table-parts/page-chrome.js';
 import { usePackageQueue } from './package-parts/runner.js';
 import { announce } from './package-parts/events.js';
 import { useCredentials } from './package-parts/credentials.js';
@@ -17,7 +17,7 @@ import { useLeaveWarning } from './package-parts/leave-warning.js';
 import { ROUTE, usePackagePage } from './package-parts/page-actions.js';
 import PluginsTable, { filteredPluginAction, hasRequest } from './plugins/rows.js';
 import { planBulk, requestAction, updateRequest } from './plugins/bulk.js';
-import { countedLabel } from './plugins/auto-updates.js';
+import { bumpedViews } from './package-parts/auto-updates.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [ 'list-tables' ];
@@ -50,18 +50,32 @@ export function listParams( query ) {
 }
 
 /**
- * The address the live search opens, as updates.js writes it: the term and the view. Pure.
+ * The admin context of the list, from its data: `network` for the network admin's copy
+ * (`network/plugins.php`), else `site`. Pure.
  *
- * @param {string} term   The term typed.
- * @param {string} status The current view.
+ * @param {object} data The page's data.
+ * @return {'site'|'network'} The context.
+ */
+export const listContext = ( data ) => ( data?.context === 'network' ? 'network' : 'site' );
+
+/**
+ * The address the live search opens, as updates.js writes it: the term and the view, on the list
+ * of the context. Pure.
+ *
+ * @param {string} term      The term typed.
+ * @param {string} status    The current view.
+ * @param {string} [context] The list's context (listContext()). Default `site`.
  * @return {string} The admin path.
  */
-export const searchPath = ( term, status ) => 'plugins.php?' + new URLSearchParams( { s: term, plugin_status: status || 'all' } ).toString();
+export const searchPath = ( term, status, context = 'site' ) => ( context === 'network' ? 'network/' : '' ) + 'plugins.php?' + new URLSearchParams( { s: term, plugin_status: status || 'all' } ).toString();
 
-/** The admin path of a scrape frame, or null for anything that is not a relative admin path. Pure. */
+/**
+ * The admin path of a scrape frame, or null for anything that is not a relative admin path (of the
+ * site's admin, or of the network's: `network/plugins.php?…`). Pure.
+ */
 export const scrapePath = ( scrape ) => {
 	const path = text( scrape?.path );
-	return /^[a-z0-9-]+\.php(?:\?[^\s]*)?$/i.test( path ) ? adminHref( path ) : null;
+	return /^(?:network\/)?[a-z0-9-]+\.php(?:\?[^\s]*)?$/i.test( path ) ? adminHref( path ) : null;
 };
 
 /**
@@ -87,6 +101,12 @@ export const scrapePath = ( scrape ) => {
  *   search (after a pause, with the view kept, history replaced).
  * - Screen Options give the frame the table's columns and the per page, saved for screen `plugins`.
  *
+ * In the network admin (`network/plugins.php`, the data's `context` `network`) the same page runs
+ * the network's list: its screen is `plugins-network` (Screen Options are saved there, in the
+ * network context), its address and the live search's are the network's, and the routes it builds
+ * itself (`plugins/bulk`, `plugins/recent`, `plugins/information`) carry `context=network`
+ * (contextRoute()). The routes WordPress gives the rows already carry it.
+ *
  * Leaving the page while a package job runs or waits asks updates.js's question first
  * (package-parts/leave-warning.js). Fresh data for the page shown (a live search, which opens in
  * place; a reload) keeps the queue and the search field; a new visit starts afresh.
@@ -107,9 +127,13 @@ export default {
 		const refusal = computed( () => ( props.data?.refusal && typeof props.data.refusal === 'object' ? props.data.refusal : null ) );
 		const query = computed( () => ( props.data?.query && typeof props.data.query === 'object' && ! Array.isArray( props.data.query ) ? props.data.query : {} ) );
 
+		// The admin the list runs in, for the page shown: a visit is a new page (PageHost keys it).
+		const context = listContext( props.data );
+		const network = context === 'network';
 		const { router, speak, where, answers, failed, follow, sendAndFollow, bulkError, columns, errorText } = useListPage( props, {
-			screenId: () => 'plugins',
-			pathname: '/wp-admin/plugins.php',
+			screenId: () => ( network ? 'plugins-network' : 'plugins' ),
+			pathname: network ? '/wp-admin/network/plugins.php' : '/wp-admin/plugins.php',
+			context,
 			blocked: () => pageFailed.value || Boolean( refusal.value ),
 			onAnswer: ( answer ) => emit( 'saved', answer ),
 			failureText,
@@ -341,7 +365,7 @@ export default {
 			}
 			const plan = planBulk( action, items.value, files );
 			if ( plan.kind === 'bulk' ) {
-				return sendAndFollow( BULK_ROUTE, { action, plugins: plan.files, list: query.value }, 'Could not run the bulk action:' );
+				return sendAndFollow( contextRoute( BULK_ROUTE, context ), { action, plugins: plan.files, list: query.value }, 'Could not run the bulk action:' );
 			}
 			if ( plan.kind === 'delete' && ! globalThis.confirm?.( __( 'Are you sure you want to delete the selected plugins and their data?', 'default' ) ) ) {
 				return Promise.resolve();
@@ -360,7 +384,7 @@ export default {
 		/** Clear List: `DELETE plugins/recent` with the list's query, then the answer. */
 		function clearRecent() {
 			const qs = listParams( query.value );
-			return answers.ordered( api.del( ROUTE + 'plugins/recent' + ( qs ? '?' + qs : '' ) ), ( answer ) => {
+			return answers.ordered( api.del( contextRoute( ROUTE + 'plugins/recent' + ( qs ? '?' + qs : '' ), context ) ), ( answer ) => {
 				emit( 'saved', answer );
 				follow( answer );
 			}, ( error ) => failed( error, 'Could not clear the list:' ) );
@@ -369,15 +393,7 @@ export default {
 		// The auto-updates toggle --------------------------------------------------------------------
 
 		function bumpViews( action ) {
-			const delta = action === 'enable' ? 1 : -1;
-			viewsOverride.value = views.value.map( ( view ) => {
-				if ( view?.key === 'auto-update-enabled' || view?.key === 'auto-update-disabled' ) {
-					const change = view.key === 'auto-update-enabled' ? delta : -delta;
-					const count = Math.max( 0, Number( view.count ?? 0 ) + change );
-					return { ...view, count, labelHtml: countedLabel( view.labelHtml, change ), label: text( view.label ).replace( /\(\d+\)/, '(' + count + ')' ) };
-				}
-				return view;
-			} );
+			viewsOverride.value = bumpedViews( views.value, action );
 		}
 
 		async function toggleAutoUpdates( item, action, { refresh = false } = {} ) {
@@ -412,7 +428,10 @@ export default {
 
 		// The plugin information dialog ------------------------------------------------------------
 
-		const loadInformation = ( slug, section ) => api.get( ROUTE + 'plugins/information', { slug, section } );
+		// In the network admin the query rides in the route (contextRoute()), where the context joins it.
+		const loadInformation = ( slug, section ) => ( network
+			? api.get( contextRoute( ROUTE + 'plugins/information?' + new URLSearchParams( { slug, section } ).toString(), context ) )
+			: api.get( ROUTE + 'plugins/information', { slug, section } ) );
 
 		/**
 		 * The dialog's footer button, as the classic frame posts it to this list (updates.js's
@@ -444,7 +463,7 @@ export default {
 
 		// The live search (updates.js) ----------------------------------------------------------------
 
-		const search = useLiveSearch( { delay: SEARCH_PAUSE, min: SEARCH_MIN, path: ( value ) => searchPath( value, status.value ), navigate } );
+		const search = useLiveSearch( { delay: SEARCH_PAUSE, min: SEARCH_MIN, path: ( value ) => searchPath( value, status.value, context ), navigate } );
 
 		// Lifecycle ----------------------------------------------------------------------------------
 

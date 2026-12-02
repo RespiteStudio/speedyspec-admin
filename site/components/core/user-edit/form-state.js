@@ -17,9 +17,9 @@ export const contactMethods = ( data ) => list( data?.contact?.methods ).filter(
 
 /**
  * The values the form opens with, under the classic field names: the stored text values, the
- * checkboxes as booleans (checked or not), the selected scheme, language and role, the contact
- * methods' values in `contact`, and no password (`password`: what the password rows give, empty
- * until Set New Password).
+ * checkboxes as booleans (checked or not, the Super Admin box included), the selected scheme,
+ * language and role, the contact methods' values in `contact`, and no password (`password`: what
+ * the password rows give, empty until Set New Password).
  *
  * @param {object} data The page's data.
  * @return {object} The values.
@@ -48,6 +48,7 @@ export function valuesOf( data ) {
 		admin_color: text( personal.colorScheme?.current ),
 		locale: text( personal.language?.selected ),
 		role: text( data?.name?.role?.selected ),
+		super_admin: data?.superAdmin?.checked === true,
 		password: '',
 	};
 }
@@ -56,9 +57,10 @@ export function valuesOf( data ) {
  * What the classic `form#your-profile` posts for the values: only the fields of the rows the data
  * shows; a checkbox as its classic value when checked and absent when not (`rich_editing`,
  * `syntax_highlighting` and `infinite_scrolling` `'false'`, `comment_shortcuts` `'true'`,
- * `admin_bar_front` `'1'`); the read-only `user_login`; `pass1` and `pass2` (equal, as
- * user-profile.js's submit handler copies it) only when the password rows show and a password was
- * set (Set New Password), as the hidden field is disabled otherwise.
+ * `admin_bar_front` `'1'`, and in the network admin's Edit User `super_admin` `'1'`); the
+ * read-only `user_login`; `pass1` and `pass2` (equal, as user-profile.js's submit handler copies
+ * it) only when the password rows show and a password was set (Set New Password), as the hidden
+ * field is disabled otherwise.
  *
  * @param {object} data   The page's data.
  * @param {object} values The form's values (see valuesOf()).
@@ -85,6 +87,9 @@ export function classicPost( data, values ) {
 	}
 	if ( shown( data?.name?.role ) ) {
 		posted.role = text( values.role );
+	}
+	if ( shown( data?.superAdmin ) && values.super_admin === true ) {
+		posted.super_admin = '1';
 	}
 	for ( const name of [ 'first_name', 'last_name', 'nickname', 'display_name', 'email', 'url' ] ) {
 		posted[ name ] = text( values[ name ] );

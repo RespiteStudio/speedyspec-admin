@@ -8,7 +8,7 @@ import { adminHref } from './dashboard-parts/links.js';
 import { filteredViews } from './list-table-views.js';
 import { useListPage } from './list-table-parts/list-page.js';
 import { useLiveSearch } from './list-table-parts/live-search.js';
-import { DieError, failureText, usePageChrome } from './list-table-parts/page-chrome.js';
+import { DieError, contextRoute, failureText, usePageChrome } from './list-table-parts/page-chrome.js';
 import { usePackageQueue } from './package-parts/runner.js';
 import { announce } from './package-parts/events.js';
 import { useCredentials } from './package-parts/credentials.js';
@@ -37,13 +37,27 @@ const body = ( request ) => ( request?.body && typeof request.body === 'object' 
 const hasRequest = ( request ) => Boolean( request && typeof request.path === 'string' && request.path !== '' );
 
 /**
- * The address the live search opens: the search tab with the type and the term. Pure.
+ * The admin context of Add Plugins, from its data: `network` for the network admin's copy
+ * (`network/plugin-install.php`), else `site`. Pure.
  *
- * @param {string} term The term typed.
- * @param {string} type The search type (`term`, `author`, `tag`).
+ * @param {object} data The page's data.
+ * @return {'site'|'network'} The context.
+ */
+export const installContext = ( data ) => ( data?.context === 'network' ? 'network' : 'site' );
+
+/** The file of Add Plugins in an admin context, relative to the admin. Pure. */
+const installFile = ( context ) => ( context === 'network' ? 'network/' : '' ) + 'plugin-install.php';
+
+/**
+ * The address the live search opens: the search tab with the type and the term, on the page of
+ * the context. Pure.
+ *
+ * @param {string} term      The term typed.
+ * @param {string} type      The search type (`term`, `author`, `tag`).
+ * @param {string} [context] The page's admin context (installContext()). Default `site`.
  * @return {string} The admin path.
  */
-export const searchPath = ( term, type ) => 'plugin-install.php?' + new URLSearchParams( { tab: 'search', type: type || 'term', s: term } ).toString();
+export const searchPath = ( term, type, context = 'site' ) => installFile( context ) + '?' + new URLSearchParams( { tab: 'search', type: type || 'term', s: term } ).toString();
 
 /**
  * Default implementation of core/plugin-install: Add Plugins (wp-admin/plugin-install.php) in its
@@ -75,6 +89,15 @@ export const searchPath = ( term, type ) => 'plugin-install.php?' + new URLSearc
  * place; a reload) keeps the queue, the cards' states and the search field; a new visit starts
  * afresh.
  *
+ * In the network admin (`network/plugin-install.php`, the data's `context` `network`) the same
+ * page runs the network's Add Plugins: its screen is `plugin-install-network`, its addresses (the
+ * toggle, the live search, Favorites, the information links) are the network's, and the routes it
+ * builds itself (`plugins/upload*`, `plugins/information`, `plugins/favorites-user`) carry
+ * `context=network` (contextRoute()); the requests WordPress gives the cards carry it already.
+ * A card's Network Activate (a request whose body names its own `screen`, the network Plugins
+ * list's) is posted as WordPress gave it, and its answer followed to that list, as classic's link
+ * to `network/plugins.php` leads there.
+ *
  * Answers are dropped when a new visit starts (the generation of the page's writes) or the page
  * unmounts. A failed request is WordPress's message in a page notice, or on the card, as
  * updates.js shows it.
@@ -92,16 +115,20 @@ export default {
 		const refusal = computed( () => ( props.data?.refusal && typeof props.data.refusal === 'object' ? props.data.refusal : null ) );
 		const query = computed( () => ( props.data?.query && typeof props.data.query === 'object' && ! Array.isArray( props.data.query ) ? props.data.query : {} ) );
 
+		// The admin the page runs in, for the page shown: a visit is a new page (PageHost keys it).
+		const context = installContext( props.data );
+		const network = context === 'network';
 		const { router, speak, where, failed, follow, errorText } = useListPage( props, {
-			screenId: () => 'plugin-install',
-			pathname: '/wp-admin/plugin-install.php',
+			screenId: () => ( network ? 'plugin-install-network' : 'plugin-install' ),
+			pathname: '/wp-admin/' + installFile( context ),
+			context,
 			blocked: () => pageFailed.value || Boolean( refusal.value ),
 			onAnswer: ( answer ) => emit( 'saved', answer ),
 			failureText,
 		} );
 		const credentials = useCredentials();
 		const { navigate, openDetails, details, fatalTarget, announceDropped } = usePackagePage( { router, where, type: 'plugin' } );
-		const upload = useUploadFlow( { api, credentials, follow, failed, onAnswer: ( answer ) => emit( 'saved', answer ), type: 'plugin' } );
+		const upload = useUploadFlow( { api, credentials, follow, failed, onAnswer: ( answer ) => emit( 'saved', answer ), type: 'plugin', context } );
 
 		const tab = computed( () => text( props.data?.tab ) );
 		const onUploadTab = computed( () => tab.value === 'upload' );
@@ -257,16 +284,23 @@ export default {
 
 		// Activate (wp_ajax_activate_plugin(), as updates.js answers it on a card) ------------------
 
+		/*
+		 * Network Activate leads to the network Plugins list, as classic's link does: its request
+		 * names that list's screen (`screen: 'plugins'`), and is posted as WordPress gave it.
+		 */
+		const leadsAway = ( request ) => network || typeof body( request ).screen === 'string';
+
 		async function activateCard( slug, name, request ) {
 			if ( ! hasRequest( request ) || states[ slug ]?.phase === 'activating' ) {
 				return;
 			}
 			const at = generation;
+			const away = leadsAway( request );
 			states[ slug ] = { phase: 'activating', kind: 'activate', message: null };
 			speak( __( 'Activating... please wait.', 'default' ) );
 			let answer;
 			try {
-				answer = await api.post( route( request.path ), { ...body( request ), screen: 'plugin-install', query: query.value } );
+				answer = await api.post( route( request.path ), away ? body( request ) : { ...body( request ), screen: 'plugin-install', query: query.value } );
 			} catch ( error ) {
 				if ( at !== generation ) {
 					return;
@@ -291,6 +325,11 @@ export default {
 			states[ slug ] = { phase: 'activated', kind: 'activate', message: null };
 			speak( __( 'Activation completed successfully.', 'default' ) );
 			announce( 'wp-plugin-activate-success', { activate: text( answer?.activate ) || 'plugin', slug: text( answer?.slug ) || slug, pluginName: text( answer?.pluginName ) || name, plugin: text( answer?.plugin ) } );
+			if ( away ) {
+				// As the information dialog's footer: where the activation leads (the network Plugins list).
+				await follow( answer );
+				return;
+			}
 			later( () => showCard( slug, answer ) );
 		}
 
@@ -317,7 +356,10 @@ export default {
 
 		// The plugin information dialog ------------------------------------------------------------
 
-		const loadInformation = ( slug, section ) => api.get( ROUTE + 'plugins/information', { slug, section } );
+		// In the network admin the query rides in the route (contextRoute()), where the context joins it.
+		const loadInformation = ( slug, section ) => ( network
+			? api.get( contextRoute( ROUTE + 'plugins/information?' + new URLSearchParams( { slug, section } ).toString(), context ) )
+			: api.get( ROUTE + 'plugins/information', { slug, section } ) );
 
 		/** The dialog's footer button: the job its request names; after an install or update the dialog reads again. */
 		async function actInformation( action, button ) {
@@ -369,12 +411,12 @@ export default {
 			const at = generation;
 			favoritesBusy.value = true;
 			try {
-				const answer = await api.post( ROUTE + 'plugins/favorites-user', { user } );
+				const answer = await api.post( contextRoute( ROUTE + 'plugins/favorites-user', context ), { user } );
 				if ( at !== generation ) {
 					return;
 				}
 				emit( 'saved', answer );
-				await navigate( favoritesPath( user ) );
+				await navigate( favoritesPath( user, context ) );
 			} catch ( error ) {
 				if ( at === generation ) {
 					failed( error, 'Could not save the WordPress.org username:' );
@@ -388,7 +430,7 @@ export default {
 
 		// The live search (updates.js) ----------------------------------------------------------------
 
-		const search = useLiveSearch( { delay: SEARCH_PAUSE, min: SEARCH_MIN, path: ( value ) => searchPath( value, type.value ), navigate } );
+		const search = useLiveSearch( { delay: SEARCH_PAUSE, min: SEARCH_MIN, path: ( value ) => searchPath( value, type.value, context ), navigate } );
 
 		function onTypeChange( event ) {
 			type.value = text( event?.target?.value ) || 'term';
@@ -453,7 +495,8 @@ export default {
 			searchTypes: computed( () => list( props.data?.search?.types ).filter( ( item ) => typeof item?.value === 'string' ) ),
 			dependencyNotices: computed( () => list( props.data?.dependencyNotices ).filter( ( item ) => typeof item === 'string' ) ),
 			popularTags: computed( () => list( props.data?.popularTags ).filter( ( item ) => typeof item?.name === 'string' ) ),
-			toggleHref: computed( () => adminHref( onUploadTab.value ? 'plugin-install.php' : 'plugin-install.php?tab=upload' ) ),
+			toggleHref: computed( () => adminHref( installFile( context ) + ( onUploadTab.value ? '' : '?tab=upload' ) ) ),
+			context,
 			href: ( path ) => adminHref( text( path ) ),
 			fontSize: ( size ) => ( /^\d+(?:\.\d+)?pt$/.test( text( size ) ) ? { fontSize: size } : undefined ),
 			actCard, dismiss, openDetails, loadInformation, actInformation,
@@ -507,7 +550,7 @@ export default {
 					<Contracted v-if="data.pagination" id="core/list-table-nav" which="top" :pagination="data.pagination" :heading="headings.pagination ?? null" :has-items="cards.length > 0" />
 					<div class="wp-list-table widefat plugin-install">
 						<h2 v-if="headings.list" class="screen-reader-text">{{ headings.list }}</h2>
-						<PluginInstallCards :cards="cards" :states="states" :no-items="data.noItems ?? ''" :api-error="data.apiError === true" @act="actCard" @details="openDetails" @dismiss="dismiss" @retry="retry" />
+						<PluginInstallCards :cards="cards" :states="states" :no-items="data.noItems ?? ''" :api-error="data.apiError === true" :context="context" @act="actCard" @details="openDetails" @dismiss="dismiss" @retry="retry" />
 					</div>
 					<Contracted v-if="data.pagination" id="core/list-table-nav" which="bottom" :pagination="data.pagination" :has-items="cards.length > 0" />
 				</form>

@@ -8,8 +8,15 @@ import { ref, watch } from 'vue';
  * it, so no `_wpnonce` ever goes in the address.
  */
 
-/** The address of the Favorites tab for a username. Pure. */
-export const favoritesPath = ( user ) => 'plugin-install.php?' + new URLSearchParams( { tab: 'favorites', user } ).toString();
+/**
+ * The address of the Favorites tab for a username, on the page of the admin context (the network
+ * admin's `network/plugin-install.php`, or the site's). Pure.
+ *
+ * @param {string} user      The username.
+ * @param {string} [context] The page's admin context. Default `site`.
+ * @return {string} The admin path.
+ */
+export const favoritesPath = ( user, context = 'site' ) => ( context === 'network' ? 'network/' : '' ) + 'plugin-install.php?' + new URLSearchParams( { tab: 'favorites', user } ).toString();
 
 export default {
 	name: 'PluginFavorites',

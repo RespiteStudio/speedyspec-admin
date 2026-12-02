@@ -32,7 +32,7 @@ function settingsData( overrides = {} ) {
 }
 
 /** A page made of a text field, a checkbox posting `open` and a number. */
-function render( data = settingsData(), { keepInput = [ 'title' ], onSaved, classicFields } = {} ) {
+function render( data = settingsData(), { keepInput = [ 'title' ], onSaved, classicFields, settingsOf } = {} ) {
 	const dirty = [];
 	const added = [];
 	let form = null;
@@ -48,6 +48,7 @@ function render( data = settingsData(), { keepInput = [ 'title' ], onSaved, clas
 				checkboxValues: { ping: [ 'open', null ] },
 				classicFields,
 				onSaved,
+				...( settingsOf ? { settingsOf } : {} ),
 			} );
 			return form;
 		},
@@ -306,6 +307,37 @@ test( 'useSettingsForm: a field in unshown the user changed is sent with the use
 	submit( view );
 	await flush();
 	assert.deepEqual( api.calls[ 0 ].payload, { size: 5 } );
+} );
+
+test( 'useSettingsForm: settingsOf reads the values from the page data, a save\'s answer and a partial save\'s settings', async () => {
+	// The values nested, as Network Settings gives them in its sections.
+	const nested = ( title, size ) => ( { rows: [ { name: 'title', value: title }, { name: 'size', value: size } ], locked: [], legacySections: { sections: [], scripts: [], styles: [] } } );
+	const settingsOf = ( data ) => ( { ...data, ...Object.fromEntries( ( data?.rows ?? [] ).map( ( row ) => [ row.name, row.value ] ) ) } );
+	let answer = { ...nested( 'Answered', 3 ), notices: [ { type: 'success', message: 'Settings saved.' } ] };
+	api.respondWith( async () => {
+		if ( answer instanceof Error ) {
+			throw answer;
+		}
+		return answer;
+	} );
+	const { view, form } = render( nested( 'Given', 1 ), { settingsOf } );
+	await flush();
+	assert.equal( form().values.title, 'Given' );
+	assert.equal( form().values.size, 1 );
+	type( view, 'title', 'Typed' );
+	submit( view );
+	await flush();
+	assert.deepEqual( api.calls[ 0 ].payload, { title: 'Typed' } );
+	assert.equal( form().values.title, 'Answered' );
+	assert.equal( form().values.size, 3 );
+	assert.equal( form().settings.value.rows.length, 2, 'The data stays as given beside the values.' );
+
+	answer = new ApiError( { message: 'Partly saved.', status: 400, code: 'admin_settings_errors', data: { status: 400, errors: [ { field: 'title', type: 'error', message: 'Bad title.' } ], settings: nested( 'Stored', 4 ) } } );
+	type( view, 'title', 'Kept' );
+	submit( view );
+	await flush();
+	assert.equal( form().values.title, 'Kept', 'A field that keeps its input keeps it.' );
+	assert.equal( form().values.size, 4, 'The other values are the saved settings, read through settingsOf.' );
 } );
 
 test( 'the legacy row and section components are exported from the shared directory', () => {

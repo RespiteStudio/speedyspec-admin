@@ -57,6 +57,81 @@ export function failureText( error, fallback = brokenText() ) {
 export const formErrorsOf = ( error ) => list( error?.data?.errors ).filter( ( item ) => typeof item?.message === 'string' && item.message !== '' );
 
 /**
+ * A `wp-admin/v1` route in an admin context: `context=<context>` added to its query (after any
+ * query it has), unless the context is the site's, whose route is left as it is. Pure.
+ *
+ * `api.post()` sends a JSON body, and WordPress decides the admin context of an API request from
+ * its query before plugins load (wp_admin_maybe_define_admin_context()), so the context rides in
+ * the route: a network write runs with is_network_admin() true. The routes WordPress builds
+ * itself carry it already (_wp_admin_network_route()).
+ *
+ * @param {string}                  route   The route, e.g. `wp-admin/v1/network/sites`.
+ * @param {'site'|'network'|'user'} context The admin context of the page.
+ * @return {string} The route.
+ */
+export function contextRoute( route, context ) {
+	if ( context !== 'network' && context !== 'user' ) {
+		return route;
+	}
+	return route + ( route.includes( '?' ) ? '&' : '?' ) + 'context=' + context;
+}
+
+/**
+ * A file of the admin in an admin context, relative to the admin: under `network/` or `user/`
+ * for those contexts, as it is for the site's. Pure. Additive, beside contextRoute(): the
+ * address of a page that serves more than one area (the file editors).
+ *
+ * @param {string}                  file    The file, e.g. `theme-editor.php`.
+ * @param {'site'|'network'|'user'} context The admin context of the page. Default `site`.
+ * @return {string} The file in its area, e.g. `network/theme-editor.php`.
+ */
+export function areaPath( file, context = 'site' ) {
+	return ( context === 'network' || context === 'user' ? context + '/' : '' ) + file;
+}
+
+/** Appends `value` to `params` under `name`, a list as `name[]` and an object as `name[key]`. */
+function appendParam( params, name, value ) {
+	if ( value === null || value === undefined ) {
+		return;
+	}
+	if ( Array.isArray( value ) ) {
+		for ( const entry of value ) {
+			appendParam( params, name + '[]', entry );
+		}
+		return;
+	}
+	if ( typeof value === 'object' ) {
+		for ( const [ key, entry ] of Object.entries( value ) ) {
+			appendParam( params, name + '[' + key + ']', entry );
+		}
+		return;
+	}
+	params.append( name, String( value ) );
+}
+
+/**
+ * A route with a body in its query, for a request that sends no body (`api.del()`): each field
+ * rides in the route after any query it has, a list as `name[]` and an object as `name[key]`
+ * (nested as deep as it goes), as PHP reads a query string into the request's parameters. A
+ * null or undefined field is left out. Pure. Additive, beside contextRoute(): the confirmations
+ * of All Sites and of the network Users list send their DELETE through it.
+ *
+ * @param {string} route The route, e.g. `wp-admin/v1/network/users?context=network`.
+ * @param {object} body  The fields.
+ * @return {string} The route.
+ */
+export function queryRoute( route, body ) {
+	const params = new URLSearchParams();
+	const fields = body && typeof body === 'object' && ! Array.isArray( body ) ? body : {};
+	for ( const [ name, value ] of Object.entries( fields ) ) {
+		appendParam( params, name, value );
+	}
+	const qs = params.toString();
+	const base = String( route ?? '' );
+	return qs ? base + ( base.includes( '?' ) ? '&' : '?' ) + qs : base;
+}
+
+/**
  * Opens where an answer leads (`{ redirect, location }`): through the router, then the page is
  * read again when the target is the address shown (the router keeps an address it already
  * shows); without a router, as a full-page load.

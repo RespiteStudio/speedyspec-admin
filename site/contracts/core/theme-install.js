@@ -3,7 +3,8 @@
  * `theme-install.php?search=…`, its preview `theme-install.php?theme=…` and its upload
  * `theme-install.php?upload`).
  *
- * `data` is the page's router data (wp_admin_get_theme_install()): `context` (`site`), the page's
+ * `data` is the page's router data (wp_admin_get_theme_install()): `context` (`site`, or `network`
+ * for the network admin's copy, `network/theme-install.php`, 1.1.0), the page's
  * `query` (sent back as `query` with each write), `refusal` (null, or `{ status, heading, message }`,
  * text, when the classic screen refuses), the document `title`, the `bodyClasses`, `upload`
  * (`{ label, help, browseLabel, fileLabel, submitLabel, open }`, or null without `upload_themes`),
@@ -55,6 +56,16 @@
  * - While a package job runs or waits, leaving the page asks updates.js's "Updates may not
  *   complete if you navigate away from this page.".
  *
+ * With `context` `network` (1.1.0) the page is the network admin's Add Themes: its address is
+ * `/wp-admin/network/theme-install.php` (and the addresses it shows are under it); the routes it
+ * builds itself (`themes/directory`, `themes/favorites-user`, `themes/upload`,
+ * `themes/upload/{package}`) carry `context=network`; the requests WordPress gives (the cards'
+ * install, the upload's complete actions) carry it already. The directory's cards are the
+ * network's: an installed theme's button is Network Enable (`action` `activate`, `label` "Network
+ * Enable") with the network Themes list's status request (`network/themes/status?context=network`,
+ * `{ stylesheet, action: 'enable' }`), posted as given, and its answer (that list with `enabled=1`)
+ * followed; no card has Live Preview or Customize there.
+ *
  * `page` is the router's page. The page host renders the page title as the top-level heading; an
  * implementation renders none of its own. `tabHtml` and what plugins filter in the upload result
  * are plugin output (kit/LegacyHtml); WordPress.org content (names, authors, descriptions, the
@@ -64,7 +75,8 @@
  */
 export default {
 	id: 'core/theme-install',
-	version: '1.0.0',
+	// 1.1.0: the page runs in the network admin from its data's `context`, with Network Enable as a request.
+	version: '1.1.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {

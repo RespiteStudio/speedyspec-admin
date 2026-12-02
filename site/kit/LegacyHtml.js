@@ -31,6 +31,21 @@ import { h, inject, ref, watch, onMounted, onBeforeUnmount } from 'vue';
  *   scripts run). Then a bubbling `wp-admin:legacy-html` event (`detail: { container }`) is
  *   dispatched on the element: scripts that initialise controls only on document ready do
  *   so for the first fill, and must listen to this event to enhance later fills.
+ * - Across the instances of a page (kit 1.11.0), the fills waiting to run their scripts run them
+ *   one instance at a time, in document order, as a classic screen runs the scripts it prints:
+ *   whichever instance was mounted, or had its assets ready, first (two table navigations are
+ *   shown by their own components, which may be ready in either order). A fill waits for the
+ *   waiting fills of the instances before it in the document; one that is replaced by a refill,
+ *   or whose instance goes, stops waiting and holds up no other.
+ * - Kit 1.12.0: a turn never holds up another instance. A refill or an unmount gives it back at
+ *   once, also while its scripts are running (or waiting for a file); an activation that fails gives
+ *   it back, and its error goes to the console; an earlier fill that is not ready holds up the later
+ *   ready ones for `HOLD_MS` at most. A script of HTML that was replaced meanwhile does not run.
+ * - Kit 1.12.1: a script a module-supporting browser never runs (`nomodule`, or a legacy
+ *   `for`/`event` pair other than window and onload) is left as it is, neither run nor waited for:
+ *   it fires no load or error. The turn being run is bounded: after `TURN_MS` the fills after it run,
+ *   while its own later scripts still wait for its file. A fill that was replaced, or whose instance
+ *   went, dispatches no `wp-admin:legacy-html`.
  * - `collect()` (exposed) returns the values of the controls inside, as a submitted form
  *   would send them: `[{ name, value }]` in document order. `change` is emitted when a
  *   control inside is edited.
@@ -302,21 +317,49 @@ export async function loadAssets( { scripts = [], styles = [], ajaxurl = '' } = 
 }
 
 /**
+ * Whether a browser that supports modules never runs `script` (HTML, "prepare the script element"):
+ * it has `nomodule`, or a legacy `for`/`event` pair other than `window` and `onload`. Such a script
+ * fires neither load nor error.
+ *
+ * @param {Element} script A classic script element.
+ * @return {boolean} Whether it never runs.
+ */
+function neverRuns( script ) {
+	if ( script.hasAttribute?.( 'nomodule' ) ) {
+		return true;
+	}
+	if ( ! script.hasAttribute?.( 'for' ) || ! script.hasAttribute?.( 'event' ) ) {
+		return false;
+	}
+	const target = String( script.getAttribute( 'for' ) ).trim().toLowerCase();
+	const event = String( script.getAttribute( 'event' ) ).trim().toLowerCase();
+	return target !== 'window' || ( event !== 'onload' && event !== 'onload()' );
+}
+
+/**
  * Runs the scripts inside freshly inserted HTML, in document order (a script file has loaded, or
  * failed, before the next script runs), and announces the fill.
  *
  * @param {Element}  container The element whose HTML was set.
  * @param {Document} doc       Document.
+ * @param {Function} current   Optional. Whether the fill is still the container's (kit 1.12.1): once
+ *                             it is not, no further script runs and no event is dispatched.
  * @return {Promise<void>} Resolves when every script has run.
  */
-export async function activate( container, doc = globalThis.document ) {
+export async function activate( container, doc = globalThis.document, current = () => true ) {
 	if ( ! container || ! doc ) {
 		return;
 	}
 	for ( const old of [ ...( container.querySelectorAll?.( 'script' ) ?? [] ) ] ) {
+		if ( ! current() || ( container.contains && ! container.contains( old ) ) ) {
+			continue; // The HTML was replaced meanwhile (kit 1.12.0): its scripts do not run.
+		}
 		const type = String( old.getAttribute?.( 'type' ) ?? '' ).trim().toLowerCase();
 		if ( ! CLASSIC_TYPES.has( type ) ) {
 			continue; // Data blocks (JSON, templates) stay as they are.
+		}
+		if ( neverRuns( old ) ) {
+			continue; // Kit 1.12.1: as in a module-supporting browser, neither run nor waited for.
 		}
 		const fresh = doc.createElement( 'script' );
 		for ( const attribute of [ ...( old.attributes ?? [] ) ] ) {
@@ -346,9 +389,188 @@ export async function activate( container, doc = globalThis.document ) {
 		}
 	}
 	const Event = globalThis.CustomEvent;
-	if ( Event && container.dispatchEvent ) {
+	if ( Event && container.dispatchEvent && current() ) {
 		container.dispatchEvent( new Event( FILLED_EVENT, { bubbles: true, detail: { container } } ) );
 	}
+}
+
+/*
+ * The fills waiting to run their scripts (kit 1.11.0): `{ element, order, ready, holds, finish,
+ * release }`, where `order` is when the fill started, `ready` says its assets are set up, and
+ * `holds` that it still holds up the ready fills after it in the document. The first of them in
+ * document order runs when it is ready, one at a time (see runWaiting()).
+ *
+ * Kit 1.12.0: a turn never holds up another instance.
+ * - The fill being run (`active`) gives the queue back as soon as it is replaced or its instance
+ *   goes, even while its activate() still waits for a script file (an element that left the
+ *   document never loads it).
+ * - An activation that fails gives the queue back, and its error goes to the console.
+ * - An earlier fill that is not ready holds the ready fills after it for HOLD_MS at most. Fills
+ *   that are waiting for the same screen assets get ready together, so the document order holds
+ *   among them. After HOLD_MS, the fills that are still not ready stop holding the others up, and
+ *   each runs when it gets ready.
+ */
+export const HOLD_MS = 2000;
+/*
+ * Kit 1.12.1: how long the fill being run holds the queue at most. A script file that neither
+ * loaded nor failed by then keeps loading, and its instance's later scripts still wait for it, but
+ * the fills after it run. Generous, so that a slow file on a loaded server keeps the document order.
+ */
+export const TURN_MS = 10000;
+let waiting = [];
+let started = 0;
+let running = false;
+let active = null;
+let holdTimer = null;
+let turnTimer = null;
+
+function stopTurn() {
+	if ( turnTimer !== null ) {
+		globalThis.clearTimeout( turnTimer );
+		turnTimer = null;
+	}
+}
+
+/** Resolves after TURN_MS: the bound of the turn being run. */
+function turnBound() {
+	stopTurn();
+	return new Promise( ( resolve ) => {
+		turnTimer = globalThis.setTimeout( () => {
+			turnTimer = null;
+			resolve();
+		}, TURN_MS );
+	} );
+}
+
+/**
+ * Whether fill `a` runs before fill `b`: its element comes first in the document, else it started
+ * first. (Elements outside the document are expected only for a moment, before the element is
+ * placed, e.g. a meta-box teleport host; between those and the others, the start order decides.)
+ */
+function runsBefore( a, b ) {
+	const position = a.element.compareDocumentPosition?.( b.element ) ?? 0;
+	// 1: not in the same document (or tree); 4: b follows a; 2: b precedes a.
+	if ( ! ( position & 1 ) && ( position & 4 ) ) {
+		return true;
+	}
+	if ( ! ( position & 1 ) && ( position & 2 ) ) {
+		return false;
+	}
+	return a.order < b.order;
+}
+
+function stopHold() {
+	if ( holdTimer !== null ) {
+		globalThis.clearTimeout( holdTimer );
+		holdTimer = null;
+	}
+}
+
+/** The ready fills wait behind one that is not ready: after HOLD_MS, those not ready stop holding. */
+function startHold() {
+	if ( holdTimer !== null || ! waiting.some( ( entry ) => entry.ready ) ) {
+		return;
+	}
+	holdTimer = globalThis.setTimeout( () => {
+		holdTimer = null;
+		for ( const entry of waiting ) {
+			if ( ! entry.ready ) {
+				entry.holds = false;
+			}
+		}
+		runWaiting();
+	}, HOLD_MS );
+}
+
+/** Runs the scripts of the waiting fills, the first in document order first, while it is ready. */
+async function runWaiting() {
+	if ( running ) {
+		return;
+	}
+	running = true;
+	try {
+		for ( ;; ) {
+			// A fill that stopped holding the others up runs whenever it is ready.
+			const candidates = waiting.filter( ( entry ) => entry.ready || entry.holds );
+			if ( candidates.length === 0 ) {
+				stopHold();
+				return;
+			}
+			const next = candidates.reduce( ( first, entry ) => ( runsBefore( entry, first ) ? entry : first ) );
+			if ( ! next.ready ) {
+				startHold();
+				return;
+			}
+			stopHold();
+			waiting.splice( waiting.indexOf( next ), 1 );
+			active = next;
+			try {
+				// A replaced or gone fill releases the queue at once, whatever activate() still waits
+				// for; any fill releases it after TURN_MS, while its activation goes on.
+				const activation = activate( next.element, globalThis.document, () => ! next.isReleased );
+				// A failure after the turn ended still goes to the console.
+				activation.catch( ( error ) => console.error( error ) );
+				await Promise.race( [ activation.catch( () => {} ), next.released, turnBound() ] );
+			} finally {
+				stopTurn();
+				if ( active === next ) {
+					active = null;
+				}
+				next.finish();
+			}
+		}
+	} finally {
+		running = false;
+	}
+}
+
+/** A fill waiting for its turn to run the scripts of `element`. */
+function waitTurn( element ) {
+	const entry = { element, order: ++started, ready: false, holds: true, isReleased: false, finish: () => {}, release: () => {} };
+	entry.done = new Promise( ( resolve ) => {
+		entry.finish = resolve;
+	} );
+	entry.released = new Promise( ( resolve ) => {
+		entry.release = () => {
+			entry.isReleased = true;
+			resolve();
+		};
+	} );
+	waiting.push( entry );
+	return {
+		// Its assets are set up: it runs once the fills before it in the document have run.
+		run() {
+			entry.ready = true;
+			runWaiting();
+			return entry.done;
+		},
+		// Replaced or gone: it stops waiting, or stops being run, and the fills after it may run.
+		cancel() {
+			entry.release();
+			const index = waiting.indexOf( entry );
+			if ( index !== -1 ) {
+				waiting.splice( index, 1 );
+				entry.finish();
+				runWaiting();
+			}
+		},
+	};
+}
+
+/**
+ * Forgets every waiting fill and the one being run, for tests: one test's stuck fill does not hold
+ * up the next test's. Not for pages.
+ */
+export function resetActivations() {
+	stopHold();
+	stopTurn();
+	for ( const entry of waiting ) {
+		entry.finish();
+	}
+	active?.release();
+	waiting = [];
+	active = null;
+	running = false;
 }
 
 /**
@@ -388,6 +610,7 @@ export default {
 		const owner = {};
 		const onEdit = () => emit( 'change' );
 		let fills = 0;
+		let turn = null; // The current fill's place among the waiting fills.
 
 		async function fill() {
 			const element = container.value;
@@ -395,15 +618,22 @@ export default {
 				return;
 			}
 			const mine = ++fills;
+			turn?.cancel();
+			const own = waitTurn( element );
+			turn = own;
 			setHtml( element, props.html, props.tag );
 			// The screen's own assets come first, as on the classic screen; a failure does not stop the fill.
 			await Promise.resolve( screenAssets?.ready?.() ).catch( () => {} );
 			if ( mine !== fills || container.value !== element ) {
+				own.cancel();
 				return;
 			}
 			await loadAssets( props.assets, globalThis.document, globalThis.window, owner );
 			if ( mine === fills && container.value === element ) {
-				await activate( element );
+				// The scripts run after those of the fills before this one in the document.
+				await own.run();
+			} else {
+				own.cancel();
 			}
 		}
 
@@ -414,6 +644,7 @@ export default {
 		} );
 		onBeforeUnmount( () => {
 			fills++;
+			turn?.cancel();
 			container.value?.removeEventListener?.( 'input', onEdit );
 			container.value?.removeEventListener?.( 'change', onEdit );
 			releaseAssets( owner );

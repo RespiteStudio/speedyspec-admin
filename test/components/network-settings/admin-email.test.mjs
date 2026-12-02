@@ -114,7 +114,7 @@ describe( 'focus once the focused button is gone (classic loads a new page)', ()
 		expect( document.activeElement ).toBe( wrapper.find( 'input#admin_email' ).element );
 	} );
 
-	test( 'a failed Cancel request leaves focus to the page notice it says', async () => {
+	test( 'a failed Cancel request keeps its notice, and focus is not moved', async () => {
 		api.respondWith( async () => {
 			throw apiError( 'Fixture failure of network/settings/admin-email.' );
 		} );
@@ -123,6 +123,7 @@ describe( 'focus once the focused button is gone (classic loads a new page)', ()
 		cancel.element.focus();
 		await cancel.trigger( 'click' );
 		await settle();
+		expect( pendingMessage( wrapper ).exists() ).toBe( true );
 		expect( document.activeElement ).not.toBe( wrapper.find( 'input#admin_email' ).element );
 	} );
 

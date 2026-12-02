@@ -16,7 +16,8 @@ import ThemeInstallCards from './theme-install/cards.js';
 import ThemeInstallPreview from './theme-install/preview.js';
 import ThemeInstallFilters from './theme-install/filters.js';
 import ThemeInstallFavorites from './theme-install/favorites.js';
-import { ThemeUploadForm, ThemeUploadResult } from './theme-install/upload.js';
+import { ThemeUploadForm } from './theme-install/upload.js';
+import { ThemeUploadResult } from './package-parts/upload-result.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */
 export const stylesheets = [ 'themes' ];

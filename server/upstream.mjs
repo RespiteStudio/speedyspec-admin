@@ -248,6 +248,9 @@ const NETWORK_EDIT_SCREEN = /^\/wp-admin\/network\/edit\.php$/i;
 // mailed link (`h`), which deletes the site and removes its users.
 const SITE_USERS_SCREEN = /^\/wp-admin\/network\/site-users\.php$/i;
 const DELETE_SITE_SCREEN = /^\/wp-admin\/ms-delete-site\.php$/i;
+// The native Updates writes (wp-admin/v1/updates and every route under it) and the classic Updates screen.
+const UPDATES_ROUTE = /^\/wp-admin\/v1\/updates(?:\/|$)/i;
+const UPDATE_CORE_SCREENS = /^\/wp-admin\/(?:network\/)?update-core\.php$/i;
 
 /** Whether a REST route, as WordPress compares it (leading slash, any letter case), matches `pattern`. */
 const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.test( '/' + route.replace( /^\/+/, '' ) );
@@ -277,7 +280,10 @@ const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.
  *   plugin's `network_admin_edit_{$action}`, which may write on a GET);
  * - whatever the method, the classic network site-users.php with a non-empty `action` (its
  *   Remove link removes a user with a GET), ms-delete-site.php with a non-empty `h` (the mailed
- *   link deletes the site and removes its users with a GET).
+ *   link deletes the site and removes its users with a GET);
+ * - the Updates batch: any write to the native `wp-admin/v1/updates` routes (the route itself and
+ *   every route under it), by path or `rest_route`; update-core.php with a non-empty `action` in
+ *   the query, whatever the method, or any write to it.
  *
  * It does not match the router's read of `ms-delete-site.php?h=`, whose page-data callback
  * deletes the site natively: forgetting there would refuse the page's own component to the user
@@ -293,7 +299,8 @@ const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.
  * remove capabilities: a plugin may grant them on activation (`add_cap()`, `user_has_cap`) and
  * take them away when it goes. Themes and the file editors are here for the same reason: a
  * theme's `functions.php` runs once it is active, so switching to a theme, updating or deleting
- * one, or saving an edited active file (a theme's or a plugin's) can add or remove them.
+ * one, or saving an edited active file (a theme's or a plugin's) can add or remove them. The
+ * Updates writes are here because a core or translation update changes what code runs.
  *
  * It does not match the native user pages' writes, which go to `wp-admin/v1/users/*`: none of
  * those routes can change the signed-in user's own capabilities (the bulk role change skips
@@ -310,8 +317,8 @@ const routeMatches = ( pattern, route ) => typeof route === 'string' && pattern.
  * `wp-admin/v1/themes*`, `file-editor/save`, `wp-admin/v1/network/themes*`), so they are matched
  * as the site's are, by the patterns above.
  *
- * It does not match admin-ajax.php: the classic update writes the screens still on the legacy
- * path send there (update-core.php), the classic editors' Ajax save
+ * It does not match admin-ajax.php: the classic plugin and update writes a screen still on the
+ * legacy path sends there, the classic editors' Ajax save
  * (`edit-theme-plugin-file`) and the Customizer's `customize_save` (which can switch the theme)
  * carry their action in the body, which the proxy does not read. The cached entry's 30-second
  * lifetime bounds those.
@@ -326,7 +333,7 @@ export function changesOwnCapabilities( method, pathname, search, headers = {} )
 	const rest = pathname.replace( SITE_PREFIX, '' );
 	const given = ( name ) => ( params.get( name ) ?? '' ) !== '';
 	// The classic screens that write with a GET.
-	if ( ( PLUGIN_SCREENS.test( rest ) && ( given( 'action' ) || given( 'action2' ) ) ) || ( ( UPDATE_SCREENS.test( rest ) || THEME_SCREENS.test( rest ) || SITE_USERS_SCREEN.test( rest ) ) && given( 'action' ) ) || NETWORK_EDIT_SCREEN.test( rest ) || ( DELETE_SITE_SCREEN.test( rest ) && given( 'h' ) ) ) {
+	if ( ( PLUGIN_SCREENS.test( rest ) && ( given( 'action' ) || given( 'action2' ) ) ) || ( ( UPDATE_SCREENS.test( rest ) || THEME_SCREENS.test( rest ) || UPDATE_CORE_SCREENS.test( rest ) || SITE_USERS_SCREEN.test( rest ) ) && given( 'action' ) ) || NETWORK_EDIT_SCREEN.test( rest ) || ( DELETE_SITE_SCREEN.test( rest ) && given( 'h' ) ) ) {
 		return true;
 	}
 	const override = String( params.get( '_method' ) ?? headers[ 'x-http-method-override' ] ?? '' ).toUpperCase();
@@ -338,6 +345,6 @@ export function changesOwnCapabilities( method, pathname, search, headers = {} )
 	const json = /^\/wp-json(?=\/|$)/i;
 	const route = json.test( rest ) ? rest.replace( json, '' ) : null;
 	const restRoute = params.get( 'rest_route' );
-	return [ USER_SCREENS, PLUGIN_SCREENS, THEME_SCREENS, FILE_EDITOR_SCREENS, NETWORK_SCREENS ].some( ( pattern ) => pattern.test( rest ) )
-		|| [ USERS_ROUTE, PLUGINS_ROUTE, THEMES_ROUTE, FILE_SAVE_ROUTE, NETWORK_ROUTE ].some( ( pattern ) => routeMatches( pattern, route ) || routeMatches( pattern, restRoute ) );
+	return [ USER_SCREENS, PLUGIN_SCREENS, THEME_SCREENS, FILE_EDITOR_SCREENS, NETWORK_SCREENS, UPDATE_CORE_SCREENS ].some( ( pattern ) => pattern.test( rest ) )
+		|| [ USERS_ROUTE, PLUGINS_ROUTE, THEMES_ROUTE, FILE_SAVE_ROUTE, NETWORK_ROUTE, UPDATES_ROUTE ].some( ( pattern ) => routeMatches( pattern, route ) || routeMatches( pattern, restRoute ) );
 }

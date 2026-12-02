@@ -16,7 +16,8 @@ import { useLeaveWarning } from './package-parts/leave-warning.js';
 import { ROUTE, usePackagePage } from './package-parts/page-actions.js';
 import { useUploadFlow } from './package-parts/upload-flow.js';
 import PluginInstallCards from './plugin-install/cards.js';
-import { UploadForm, UploadResult } from './plugin-install/upload.js';
+import { UploadForm } from './plugin-install/upload.js';
+import { UploadResult } from './package-parts/upload-result.js';
 import PluginFavorites, { favoritesPath } from './plugin-install/favorites.js';
 
 /** WordPress admin stylesheets the page needs (core handles, see runtime/stylesheets.js). */

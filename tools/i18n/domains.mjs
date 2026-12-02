@@ -2,7 +2,7 @@
  * Where each text domain may be used.
  *
  * `default` is WordPress core's own domain. The screens converted from core (General, Media,
- * Writing, Reading, Discussion, Privacy and Permalink Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, Press This, Upload New Media, Compare Revisions, My Sites, Site Health, Available Tools, Import, Export, Export and Erase Personal Data, and the Privacy Policy Guide so far) use core's source strings byte for byte under that domain, so
+ * Writing, Reading, Discussion, Privacy and Permalink Settings, the Dashboard, Comments, Edit Comment, Posts, Media, Terms, Links, Users, Add User, Profile, Edit User, Authorize Application, the Connection Information and plugin information dialogs, Plugins, Themes, Add Themes, the Theme and Plugin File Editors, WordPress Updates and the update.php actions, the About pages, Menus, Widgets, Press This, Upload New Media, Compare Revisions, My Sites, Site Health, Available Tools, Import, Export, Export and Erase Personal Data, the Privacy Policy Guide, and the network admin's All Sites, Add Site, Edit Site, Users, Add User, Themes, Network Settings, Upgrade Network and Network Setup, with a site's Delete Site, so far) use core's source strings byte for byte under that domain, so
  * that the language packs WordPress already has apply to them. Everything else the admin
  * site owns is `wp-admin-site`. A converted core page is added to this list (one place)
  * when it is converted. So are the shared parts converted from core's screen chrome (Screen
@@ -102,6 +102,11 @@ export const CORE_PAGE_PATHS = [
 	// The Theme and Plugin File Editors (theme-editor.php, plugin-editor.php, wp_print_file_editor_templates(), theme-plugin-editor.js).
 	'site/components/core/file-editor.js',
 	'site/components/core/file-editor/',
+	// WordPress Updates (update-core.php, updates.js's leave warning).
+	'site/components/core/update-core.js',
+	'site/components/core/update-core/',
+	// The update.php actions (update.php, the upgrader skins' texts).
+	'site/components/core/update-package.js',
 	// Available Tools (tools.php).
 	'site/components/core/tools.js',
 	// Import (import.php, updates.js's importer install).

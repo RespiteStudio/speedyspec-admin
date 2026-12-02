@@ -7,7 +7,7 @@ import Format from '../dashboard-parts/format.js';
 import { useSelection } from '../list-table-parts/selection.js';
 import HeaderRow, { checkboxId, columnCount } from '../list-table-parts/table-header.js';
 import AutoUpdates from '../package-parts/auto-updates.js';
-import { formatArg, requestAction, toggleRequest } from './rows.js';
+import { requestAction, toggleRequest } from './rows.js';
 
 /*
  * The table of the multisite themes lists (the network Themes list, and Edit Site's Themes tab; a shared part, so that both pages' users load it) in
@@ -71,14 +71,14 @@ const Description = {
 		const childFormat = () => __( 'Child theme of %s', 'default' );
 		return {
 			meta, classes, byFormat, childFormat,
-			argOf: ( format, entry ) => formatArg( format, entry.text ),
+			hasName: ( entry ) => typeof entry.name === 'string',
 			siteHref: ( url ) => safeUrl( text( url ), { protocols: [ 'http:', 'https:' ] } ),
 		};
 	},
 	template: `
 		<div v-if="item.error" class="notice notice-error inline"><p><InlineMarkup :html="item.error" /></p></div>
 		<div class="theme-description"><p><InlineMarkup :html="item.description ?? ''" /></p></div>
-		<div :class="classes"><LegacyHtml v-if="typeof item.metaHtml === 'string'" tag="span" :html="item.metaHtml" /><template v-else><template v-for="( entry, index ) in meta" :key="index"><template v-if="index > 0">{{ ' | ' }}</template><template v-if="entry.kind === 'author' && argOf( byFormat(), entry ) !== null"><Format :text="byFormat()"><template #arg1><a v-if="siteHref( entry.url )" :href="siteHref( entry.url )">{{ argOf( byFormat(), entry ) }}</a><template v-else>{{ argOf( byFormat(), entry ) }}</template></template></Format></template><a v-else-if="entry.kind === 'site' && siteHref( entry.url )" :href="siteHref( entry.url )" :aria-label="entry.ariaLabel || null">{{ entry.text }}</a><template v-else-if="entry.kind === 'parent' && argOf( childFormat(), entry ) !== null"><Format :text="childFormat()"><template #arg1><strong>{{ argOf( childFormat(), entry ) }}</strong></template></Format></template><template v-else>{{ entry.text }}</template></template></template></div>
+		<div :class="classes"><LegacyHtml v-if="typeof item.metaHtml === 'string'" tag="span" :html="item.metaHtml" /><template v-else><template v-for="( entry, index ) in meta" :key="index"><template v-if="index > 0">{{ ' | ' }}</template><template v-if="entry.kind === 'author' && hasName( entry )"><Format :text="byFormat()"><template #arg1><a v-if="siteHref( entry.url )" :href="siteHref( entry.url )">{{ entry.name }}</a><template v-else>{{ entry.name }}</template></template></Format></template><a v-else-if="entry.kind === 'site' && siteHref( entry.url )" :href="siteHref( entry.url )" :aria-label="entry.ariaLabel || null">{{ entry.text }}</a><template v-else-if="entry.kind === 'parent' && hasName( entry )"><Format :text="childFormat()"><template #arg1><strong>{{ entry.name }}</strong></template></Format></template><template v-else>{{ entry.text }}</template></template></template></div>
 	`,
 };
 

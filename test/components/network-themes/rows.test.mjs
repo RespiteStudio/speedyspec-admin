@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as api from '../../helpers/api-stub.mjs';
 import { resetContracts } from '../../helpers/contracts-table.mjs';
 import { contracts } from '../../helpers/contracts-instance-stub.mjs';
-import { formatArg, rowsWith } from '../../../site/components/core/ms-themes-parts/rows.js';
+import { rowsWith } from '../../../site/components/core/ms-themes-parts/rows.js';
 import { STATUS, apiError, host, loadContracts, mountThemes, row, rowIds, settle, themeRow, themesData } from './data.mjs';
 
 // jsdom cannot navigate: a click on a link is stopped at the document, after the page has seen it.
@@ -107,12 +107,12 @@ test( 'actions: in row actions a plugin filtered, a click on the classic Network
 	expect( record.followed ).toHaveLength( 1 );
 } );
 
-test( 'description: the theme\'s description, then the meta line: version, the author linked to its address, the theme site, the parent in strong', async () => {
+test( 'description: the theme\'s description, then the meta line: version, the author\'s name linked to its address, the theme site, the parent\'s name in strong', async () => {
 	const meta = [
 		{ kind: 'version', text: 'Version 1.0', url: null, ariaLabel: null },
-		{ kind: 'author', text: 'By Ann Author', url: 'https://example.org/ann', ariaLabel: null },
+		{ kind: 'author', text: 'By Ann Author', url: 'https://example.org/ann', ariaLabel: null, name: 'Ann Author' },
 		{ kind: 'site', text: 'Visit Theme Site', url: 'https://example.org/theme', ariaLabel: 'Visit theme site for Theme beta' },
-		{ kind: 'parent', text: 'Child theme of Parent', url: null, ariaLabel: null },
+		{ kind: 'parent', text: 'Child theme of Parent', url: null, ariaLabel: null, name: 'Parent' },
 	];
 	const wrapper = await mountThemes( themesData( { items: [ row( 'beta', { meta } ) ] } ) );
 	const cell = themeRow( wrapper, 'beta' ).find( 'td.column-description.desc' );
@@ -125,6 +125,30 @@ test( 'description: the theme\'s description, then the meta line: version, the a
 		[ 'Visit Theme Site', 'https://example.org/theme', 'Visit theme site for Theme beta' ],
 	] );
 	expect( line.find( 'strong' ).text() ).toBe( 'Parent' );
+} );
+
+test( 'description: the names come from the data, not from the server\'s text, which may be translated otherwise', async () => {
+	const meta = [
+		{ kind: 'author', text: 'Von Ann Author', url: 'https://example.org/ann', ariaLabel: null, name: 'Ann Author' },
+		{ kind: 'parent', text: 'Kindthema von Parent', url: null, ariaLabel: null, name: 'Parent' },
+	];
+	const wrapper = await mountThemes( themesData( { items: [ row( 'beta', { meta } ) ] } ) );
+	const line = themeRow( wrapper, 'beta' ).find( '.theme-version-author-uri' );
+	expect( line.find( 'a' ).text() ).toBe( 'Ann Author' );
+	expect( line.find( 'a' ).attributes( 'href' ) ).toBe( 'https://example.org/ann' );
+	expect( line.find( 'strong' ).text() ).toBe( 'Parent' );
+} );
+
+test( 'description: without a name (older data) the author and parent show their text, unlinked', async () => {
+	const meta = [
+		{ kind: 'author', text: 'By Ann Author', url: 'https://example.org/ann', ariaLabel: null },
+		{ kind: 'parent', text: 'Child theme of Parent', url: null, ariaLabel: null },
+	];
+	const wrapper = await mountThemes( themesData( { items: [ row( 'beta', { meta } ) ] } ) );
+	const line = themeRow( wrapper, 'beta' ).find( '.theme-version-author-uri' );
+	expect( line.text() ).toBe( 'By Ann Author | Child theme of Parent' );
+	expect( line.find( 'a' ).exists() ).toBe( false );
+	expect( line.find( 'strong' ).exists() ).toBe( false );
 } );
 
 test( 'description: a broken theme\'s notice comes first, inline markup', async () => {
@@ -183,9 +207,3 @@ test( 'rowsWith: the data\'s rows in order, each replaced by the row an answer g
 	expect( rowsWith( undefined, undefined ) ).toEqual( [] );
 } );
 
-test( 'formatArg: the argument of a translated format in its text, or null when the text is not that format', () => {
-	expect( formatArg( 'By %s', 'By Ann' ) ).toBe( 'Ann' );
-	expect( formatArg( 'Child theme of %s', 'Child theme of Parent' ) ).toBe( 'Parent' );
-	expect( formatArg( '%s による', 'Ann による' ) ).toBe( 'Ann' );
-	expect( formatArg( 'By %s', 'Version 1.0' ) ).toBeNull();
-} );

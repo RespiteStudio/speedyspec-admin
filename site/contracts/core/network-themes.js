@@ -16,8 +16,9 @@
  * (text), `classes`, `checkbox` (`{ selectable, label }`), the core `actions` (`{ action, text,
  * ariaLabel, request: { method, route, body }, confirm }`: enable, disable, delete), `actionsHtml`
  * (the row actions after `theme_action_links`, or null), `error` (a broken theme's notice, inline
- * markup, or null), `description` (inline markup), the `meta` line (`{ kind, text, url, ariaLabel }`)
- * and `metaHtml` (after `theme_row_meta`, or null), `autoUpdate` (`{ enabled, text, toggle: { label,
+ * markup, or null), `description` (inline markup), the `meta` line (`{ kind, text, url, ariaLabel }`;
+ * the `author` and `parent` entries also `name`, the author's or parent theme's name inside `text`,
+ * text) and `metaHtml` (after `theme_row_meta`, or null), `autoUpdate` (`{ enabled, text, toggle: { label,
  * request } or null, nextUpdate, nextUpdateShown, html }`, or null), `update` (the update row:
  * `message` inline markup whose "update now" link is `#`, `version`, `compatible`, `request`,
  * `extraHtml`; or null), `activeLabel` (Site Themes' "Active Theme", or null), `afterHtml`

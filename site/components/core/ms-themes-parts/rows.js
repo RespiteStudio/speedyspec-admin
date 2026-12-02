@@ -67,23 +67,6 @@ export function planBulk( action, items, ids ) {
 }
 
 /**
- * The argument of a translated format with one `%s` in a text made from it (`By Ann` of `By %s`),
- * or null when the text was not made from it. Pure.
- *
- * @param {string} format The translated format.
- * @param {string} text   The text.
- * @return {string|null} The argument.
- */
-export function formatArg( format, text ) {
-	const parts = String( format ?? '' ).split( /%(?:1\$)?s/ );
-	const value = String( text ?? '' );
-	if ( parts.length !== 2 || value.length < parts[ 0 ].length + parts[ 1 ].length || ! value.startsWith( parts[ 0 ] ) || ! value.endsWith( parts[ 1 ] ) ) {
-		return null;
-	}
-	return value.slice( parts[ 0 ].length, value.length - parts[ 1 ].length );
-}
-
-/**
  * The core action a click in row actions plugins filtered (`actionsHtml`) runs, or null: as
  * updates.js on `themes-network`, a `a.delete` link deletes the row's theme; the classic Network
  * Enable and Network Disable links (`action=enable|disable` and the row's `theme`) run the row's

@@ -16,6 +16,10 @@ const SITES_MAX_ENTRIES = 1000;
 const SITE_LEARNERS_MAX = 8;
 // An admin address: the main site's or `/sites/{id}`'s, or a subdirectory site's own `/{path}/wp-admin/`
 // (as plugins build it from home_url()), whose site the shell's router asks WordPress for.
+// What WordPress's nocache_headers() sends (wp_get_nocache_headers()), as every classic admin screen does
+// through auth_redirect(): the shell is the admin's document, so no cache keeps it.
+const ADMIN_NOCACHE_HEADERS = { 'Cache-Control': 'no-cache, must-revalidate, max-age=0, no-store, private', Expires: 'Wed, 11 Jan 1984 05:00:00 GMT' };
+
 const ADMIN_NAVIGATION = /^(?:\/sites\/\d+|\/(?!wp-content\/|wp-includes\/|wp-json\/|wp-admin\/)[^/]+)?\/wp-admin(?:\/|$)/;
 
 function json( res, status, body, extraHeaders = {} ) {
@@ -516,7 +520,7 @@ export function createServer( config ) {
 			if ( ! index || index === 'forbidden' ) {
 				return json( res, 404, { code: 'admin_not_found' } );
 			}
-			return sendFile( req, res, index, { 'Cache-Control': 'no-cache' }, fsImpl );
+			return sendFile( req, res, index, ADMIN_NOCACHE_HEADERS, fsImpl );
 		}
 		const tier = classifyStatic( key, publicFiles.get( config.siteDir ), sharedFiles.get( config.siteDir ) );
 		if ( tier.tier === 'public' ) {

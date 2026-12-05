@@ -281,17 +281,21 @@ test( 'upstream 5xx passes through unchanged', async () => {
 	assert.equal( res.body.toString(), 'upstream down' );
 } );
 
-test( 'SPA fallback serves index.html with no-cache', async () => {
+// WordPress's nocache_headers(), which every classic admin screen sends (auth_redirect()).
+const WP_NOCACHE = 'no-cache, must-revalidate, max-age=0, no-store, private';
+
+test( 'SPA fallback serves index.html with WordPress\'s no-cache headers', async () => {
 	const res = await request( proxy.port, { url: '/wp-admin/', headers: { 'sec-fetch-dest': 'document' } } );
 	assert.equal( res.status, 200 );
-	assert.equal( res.headers['cache-control'], 'no-cache' );
+	assert.equal( res.headers['cache-control'], WP_NOCACHE );
+	assert.equal( res.headers.expires, 'Wed, 11 Jan 1984 05:00:00 GMT' );
 	assert.match( res.headers['content-type'], /text\/html/ );
 	assert.match( res.body.toString(), /id="app"/ );
 } );
 
 test( 'top-level navigation to a wp-admin screen is the SPA', async () => {
 	const res = await request( proxy.port, { url: '/wp-admin/edit.php', headers: { 'sec-fetch-dest': 'document' } } );
-	assert.equal( res.headers['cache-control'], 'no-cache' );
+	assert.equal( res.headers['cache-control'], WP_NOCACHE );
 	assert.match( res.body.toString(), /id="app"/ );
 } );
 
@@ -356,7 +360,7 @@ test( 'a removed file is a 401 anonymously and a 404 when signed in and allowed,
 
 test( 'a directly requested /index.html is no-cache', async () => {
 	const res = await request( proxy.port, { url: '/index.html' } );
-	assert.equal( res.headers['cache-control'], 'no-cache' );
+	assert.equal( res.headers['cache-control'], WP_NOCACHE );
 } );
 
 test( 'the request cannot choose another upstream host', async () => {
@@ -1086,7 +1090,7 @@ test( 'the shell document is public for /, /index.html and every admin navigatio
 		const res = await request( proxy.port, { url, headers: doc } );
 		assert.equal( res.status, 200, url );
 		assert.match( res.body.toString(), /id="app"/, url );
-		assert.equal( res.headers[ 'cache-control' ], 'no-cache', url );
+		assert.equal( res.headers[ 'cache-control' ], WP_NOCACHE, url );
 	}
 	assert.equal( sessionChecks, 0 );
 } );

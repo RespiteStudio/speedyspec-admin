@@ -150,6 +150,11 @@ export default {
 						<p v-else class="description" id="home-description"><Interpolate :text="text.home.value" :tags="{ a: { href: text.documentationUrl.value } }" /></p>
 					</Contracted>
 
+					<Contracted v-if="has( 'admin_site_url' )" contract="core/settings-field" id="admin_site_url" :label="$__( 'Admin Address (URL)', 'wp-admin-site' )" :error="errors.admin_site_url" :error-markup="errorMarkup.admin_site_url">
+						<input name="admin_site_url" type="url" id="admin_site_url" :value="values.admin_site_url" @input="values.admin_site_url = $event.target.value" class="regular-text code" v-bind="aria( 'admin_site_url', 'admin_site_url-description' )">
+						<p class="description" id="admin_site_url-description">{{ $__( 'Enter the address of the WordPress admin.', 'wp-admin-site' ) }}</p>
+					</Contracted>
+
 					<Contracted contract="core/settings-field" id="new_admin_email" :label="$__( 'Administration Email Address', 'default' )" :error="errors.new_admin_email" :error-markup="errorMarkup.new_admin_email">
 						<AdminEmail v-model="values.new_admin_email" :pending="settings.pending_admin_email" :described-by="aria( 'new_admin_email', 'new-admin-email-description' )[ 'aria-describedby' ]" :error="errors.new_admin_email" :cancelling="cancelling" @cancel="cancelPending" />
 					</Contracted>

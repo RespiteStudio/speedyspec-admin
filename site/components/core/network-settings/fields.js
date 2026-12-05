@@ -13,9 +13,12 @@ const list = ( value ) => ( Array.isArray( value ) ? value : [] );
 const text = ( value ) => ( value === null || value === undefined ? '' : String( value ) );
 const object = ( value ) => ( value && typeof value === 'object' && ! Array.isArray( value ) ? value : null );
 
-/** The 22 names classic's form posts, in screen order (wp_admin_network_settings_names()). */
+/**
+ * The names the form posts, in screen order (wp_admin_network_settings_names()): classic's 22,
+ * with `admin_site_url` (the detached admin's address, since 1.1.0) after the network admin email.
+ */
 export const FIELDS = [
-	'site_name', 'new_admin_email',
+	'site_name', 'new_admin_email', 'admin_site_url',
 	'registration', 'registrationnotification', 'add_new_users', 'illegal_names', 'limited_email_domains', 'banned_email_domains',
 	'welcome_email', 'welcome_user_email', 'first_post', 'first_page', 'first_comment', 'first_comment_author', 'first_comment_email', 'first_comment_url',
 	'upload_space_check_disabled', 'blog_upload_space', 'upload_filetypes', 'fileupload_maxk',
@@ -29,7 +32,7 @@ export const KEEP_INPUT = FIELDS.filter( ( name ) => ! [ 'registration', 'WPLANG
 /** The control that takes focus for a field whose control id is not its name. */
 export const CONTROL_IDS = { new_admin_email: 'admin_email', registration: 'registration1' };
 
-const TYPES = new Set( [ 'text', 'email', 'number', 'textarea', 'radio', 'checkbox', 'language', 'menu' ] );
+const TYPES = new Set( [ 'text', 'email', 'url', 'number', 'textarea', 'radio', 'checkbox', 'language', 'menu' ] );
 
 /** Whether a row of the data is one the page shows: a name and a known type. Pure. */
 const isField = ( field ) => typeof field?.name === 'string' && field.name !== '' && TYPES.has( field.type );
@@ -172,7 +175,7 @@ const CHECKBOX_VALUES = { registrationnotification: 'yes', add_new_users: '1', u
 export const checkboxValue = ( field ) => CHECKBOX_VALUES[ field?.name ] ?? '1';
 
 /** Whether a row's heading is a label of its control (a field with one control of its own). Pure. */
-export const labelled = ( field ) => [ 'text', 'email', 'number', 'textarea', 'language' ].includes( field?.type );
+export const labelled = ( field ) => [ 'text', 'email', 'url', 'number', 'textarea', 'language' ].includes( field?.type );
 
 /**
  * A text around a control (`Limit total size of files uploaded to %s MB`, `%s KB`), split at its

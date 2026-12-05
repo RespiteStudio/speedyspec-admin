@@ -43,6 +43,10 @@ msgstr ""
 msgid "A plugin changes this setting's template, which this screen does not show."
 msgstr ""
 
+#: site/components/core/options-general.js:153
+msgid "Admin Address (URL)"
+msgstr ""
+
 #: site/runtime/slots.js:17
 msgid "An extension could not be loaded and was skipped."
 msgstr ""
@@ -76,6 +80,10 @@ msgstr ""
 #: site/components/core/notice-item.js:37
 #: site/kit/Notice.js:21
 msgid "Dismiss this notice."
+msgstr ""
+
+#: site/components/core/options-general.js:155
+msgid "Enter the address of the WordPress admin."
 msgstr ""
 
 #: site/runtime/PageHost.js:281

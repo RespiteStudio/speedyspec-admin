@@ -6,6 +6,8 @@
  */
 
 const ADMIN_URL = /^(?:\/sites\/(\d+))?\/wp-admin\/(.*)$/;
+// A subdirectory site's own admin address, `/{path}/wp-admin/…`, opened on the admin's origin.
+const SUBSITE_ADMIN_URL = /^\/(?!sites\/)([^/]+)\/wp-admin(\/.*)?$/;
 const ROUTER_ROUTE = 'wp-admin/v1/router';
 const SESSION_ROUTE = 'wp-admin/v1/session';
 const ADMIN_EMAIL_ROUTE = 'wp-admin/v1/session/admin-email';
@@ -342,7 +344,42 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 			}
 			return;
 		}
+		if ( ! ( await moveSubsiteAddress( ticket ) ) ) {
+			return;
+		}
 		await load();
+	}
+
+	/**
+	 * Moves a subdirectory site's own admin address (`/blog/wp-admin/edit.php`, as a plugin builds
+	 * it from home_url()) to the site's address in this admin (`/sites/7/wp-admin/edit.php`),
+	 * replacing the history entry. WordPress says which site the path is (`sites?path=`), and only
+	 * for a user who may enter its admin; any other answer shows the not-found page.
+	 *
+	 * @param {number} ticket The start() call this belongs to.
+	 * @return {Promise<boolean>} Whether start() goes on to load the page.
+	 */
+	async function moveSubsiteAddress( ticket ) {
+		const match = SUBSITE_ADMIN_URL.exec( location.pathname );
+		if ( ! match ) {
+			return true;
+		}
+		let sites = null;
+		try {
+			sites = await api.get( 'wp-admin/v1/sites', { path: '/' + match[ 1 ] + '/' } );
+		} catch {
+			sites = null;
+		}
+		if ( ticket !== sequence ) {
+			return false;
+		}
+		const id = Array.isArray( sites ) ? sites[ 0 ]?.id : undefined;
+		if ( ! Number.isInteger( id ) || id < 1 ) {
+			state.status = 'notfound';
+			return false;
+		}
+		writeHistory( false, '/sites/' + id + '/wp-admin' + ( match[ 2 ] ?? '/' ) + ( location.search ?? '' ) );
+		return true;
 	}
 
 	/**

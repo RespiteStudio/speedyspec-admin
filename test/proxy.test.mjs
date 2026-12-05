@@ -1091,6 +1091,20 @@ test( 'the shell document is public for /, /index.html and every admin navigatio
 	assert.equal( sessionChecks, 0 );
 } );
 
+// A subdirectory site's own admin address (`/{path}/wp-admin/…`): the shell, whose router asks
+// WordPress which site that is and moves to `/sites/{id}/wp-admin/…`.
+test( 'the shell document is served for a subdirectory site\'s /{path}/wp-admin/ address', async () => {
+	const doc = { 'sec-fetch-dest': 'document' };
+	for ( const url of [ '/blog/wp-admin/', '/blog/wp-admin/edit.php?x=1', '/blog/wp-admin' ] ) {
+		const res = await request( proxy.port, { url, headers: doc } );
+		assert.equal( res.status, 200, url );
+		assert.match( res.body.toString(), /id="app"/, url );
+	}
+	// WordPress's own directories are never a site's path.
+	const res = await request( proxy.port, { url: '/wp-content/wp-admin/x.php', headers: doc } );
+	assert.doesNotMatch( res.body.toString(), /id="app"/ );
+} );
+
 test( 'a public file that is listed but missing is 404, not the shell', async () => {
 	const res = await request( proxy.port, { url: '/assets/missing.js' } );
 	assert.equal( res.status, 404 );

@@ -1012,3 +1012,40 @@ test( 'setAddressHandler: without a handler, after it is removed, or for the ent
 	assert.equal( api.log.length - reads, 1 );
 	assert.deepEqual( told, [ '/wp-admin/themes.php', '/wp-admin/themes.php?theme=beta' ] );
 } );
+
+// A subdirectory site's own admin address (`/{path}/wp-admin/…`, as plugins build it from
+// home_url()) opened on the admin's origin: WordPress says which site that is (sites?path=), and
+// the router moves to `/sites/{id}/wp-admin/…`, query kept, without a new history entry.
+test( 'a subdirectory site\'s /{path}/wp-admin/ address moves to /sites/{id}/wp-admin/', async () => {
+	const env = fakeEnv( '/blog/wp-admin/edit.php?x=1' );
+	const { api, router } = setup( { env, handlers: {
+		get: async ( route, params ) => {
+			if ( route === 'wp-admin/v1/session' ) {
+				return { user: { id: 1 }, nonce: 'n' };
+			}
+			if ( route === 'wp-admin/v1/sites' ) {
+				return [ { id: 7, name: 'Blog', home: 'http://site.test/blog', restRoot: 'http://site.test/blog/wp-json/' } ];
+			}
+			return manifestFor( params.path );
+		},
+	} } );
+	await router.start();
+	assert.deepEqual( api.log.find( ( [ , route ] ) => route === 'wp-admin/v1/sites' ).slice( 1, 3 ), [ 'wp-admin/v1/sites', { path: '/blog/' } ] );
+	assert.deepEqual( env.calls, [ [ 'replace', '/sites/7/wp-admin/edit.php?x=1' ] ] );
+	assert.equal( router.state.status, 'ready' );
+} );
+
+test( 'a /{path}/wp-admin/ address WordPress knows no site for is not found', async () => {
+	const env = fakeEnv( '/nosuch/wp-admin/' );
+	const { router } = setup( { env, handlers: {
+		get: async ( route, params ) => {
+			if ( route === 'wp-admin/v1/session' ) {
+				return { user: { id: 1 }, nonce: 'n' };
+			}
+			return route === 'wp-admin/v1/sites' ? [] : manifestFor( params.path );
+		},
+	} } );
+	await router.start();
+	assert.equal( router.state.status, 'notfound' );
+	assert.deepEqual( env.calls, [] );
+} );

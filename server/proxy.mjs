@@ -14,7 +14,9 @@ const SITES_MAX_BYTES = 1024 * 1024;
 const NEGATIVE_MAX_ENTRIES = 1000;
 const SITES_MAX_ENTRIES = 1000;
 const SITE_LEARNERS_MAX = 8;
-const ADMIN_NAVIGATION = /^(?:\/sites\/\d+)?\/wp-admin(?:\/|$)/;
+// An admin address: the main site's or `/sites/{id}`'s, or a subdirectory site's own `/{path}/wp-admin/`
+// (as plugins build it from home_url()), whose site the shell's router asks WordPress for.
+const ADMIN_NAVIGATION = /^(?:\/sites\/\d+|\/(?!wp-content\/|wp-includes\/|wp-json\/|wp-admin\/)[^/]+)?\/wp-admin(?:\/|$)/;
 
 function json( res, status, body, extraHeaders = {} ) {
 	const data = JSON.stringify( body );

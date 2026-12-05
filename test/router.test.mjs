@@ -1049,3 +1049,23 @@ test( 'a /{path}/wp-admin/ address WordPress knows no site for is not found', as
 	assert.equal( router.state.status, 'notfound' );
 	assert.deepEqual( env.calls, [] );
 } );
+
+test( 'signing in from a subdirectory site\'s /{path}/wp-admin/ address lands on that page at /sites/{id}/wp-admin/', async () => {
+	const env = fakeEnv( '/blog/wp-admin/options-general.php' );
+	const { router } = setup( { env, handlers: {
+		get: async ( route, params ) => {
+			if ( route === 'wp-admin/v1/session' ) {
+				throw err( 401, 'rest_not_logged_in' );
+			}
+			if ( route === 'wp-admin/v1/sites' ) {
+				return [ { id: 7, name: 'Blog', home: 'http://site.test/blog', restRoot: 'http://site.test/blog/wp-json/' } ];
+			}
+			return manifestFor( params.path );
+		},
+		post: async () => ( { user: { id: 1 }, nonce: 'n2', next: { location: '/sites/7/wp-admin/' } } ),
+	} } );
+	await router.start();
+	await router.login( { username: 'a', password: 'b', remember: false } );
+	assert.equal( env.location.pathname, '/sites/7/wp-admin/options-general.php' );
+	assert.equal( router.state.status, 'ready' );
+} );

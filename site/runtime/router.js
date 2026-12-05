@@ -351,18 +351,19 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 	}
 
 	/**
-	 * Moves a subdirectory site's own admin address (`/blog/wp-admin/edit.php`, as a plugin builds
-	 * it from home_url()) to the site's address in this admin (`/sites/7/wp-admin/edit.php`),
-	 * replacing the history entry. WordPress says which site the path is (`sites?path=`), and only
-	 * for a user who may enter its admin; any other answer shows the not-found page.
+	 * A subdirectory site's own admin address (`/blog/wp-admin/edit.php`, as a plugin builds it from
+	 * home_url()) as the site's address in this admin (`/sites/7/wp-admin/edit.php`). WordPress says
+	 * which site the path is (`sites?path=`), and only for a user who may enter its admin.
 	 *
-	 * @param {number} ticket The start() call this belongs to.
-	 * @return {Promise<boolean>} Whether start() goes on to load the page.
+	 * @param {string} url Root-relative address (path and query).
+	 * @return {Promise<string|null|false>} The address in this admin; null when `url` is not such an
+	 *                                      address; false when WordPress knows no site for it.
 	 */
-	async function moveSubsiteAddress( ticket ) {
-		const match = SUBSITE_ADMIN_URL.exec( location.pathname );
+	async function subsiteAddressOf( url ) {
+		const where = new URL( url, location.origin );
+		const match = SUBSITE_ADMIN_URL.exec( where.pathname );
 		if ( ! match ) {
-			return true;
+			return null;
 		}
 		let sites = null;
 		try {
@@ -370,15 +371,30 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 		} catch {
 			sites = null;
 		}
+		const id = Array.isArray( sites ) ? sites[ 0 ]?.id : undefined;
+		return Number.isInteger( id ) && id > 0 ? '/sites/' + id + '/wp-admin' + ( match[ 2 ] ?? '/' ) + where.search : false;
+	}
+
+	/**
+	 * Moves the address shown from a subdirectory site's own admin address to the site's address in
+	 * this admin, replacing the history entry (see subsiteAddressOf()); any other answer about such an
+	 * address shows the not-found page.
+	 *
+	 * @param {number} ticket The start() call this belongs to.
+	 * @return {Promise<boolean>} Whether start() goes on to load the page.
+	 */
+	async function moveSubsiteAddress( ticket ) {
+		const moved = await subsiteAddressOf( currentUrl() );
 		if ( ticket !== sequence ) {
 			return false;
 		}
-		const id = Array.isArray( sites ) ? sites[ 0 ]?.id : undefined;
-		if ( ! Number.isInteger( id ) || id < 1 ) {
+		if ( false === moved ) {
 			state.status = 'notfound';
 			return false;
 		}
-		writeHistory( false, '/sites/' + id + '/wp-admin' + ( match[ 2 ] ?? '/' ) + ( location.search ?? '' ) );
+		if ( null !== moved ) {
+			writeHistory( false, moved );
+		}
 		return true;
 	}
 
@@ -683,6 +699,12 @@ export function createRouter( { api, history, location, reactive = ( value ) => 
 					// The shell shows the loading screen until the step can be rendered.
 				}
 			}
+			return;
+		}
+		// Signed in from a subdirectory site's own admin address: that page, at its address here.
+		const moved = await subsiteAddressOf( target );
+		if ( moved ) {
+			await navigate( moved, { replace: true } );
 			return;
 		}
 		if ( next && await follow( next, { replace: true } ) ) {

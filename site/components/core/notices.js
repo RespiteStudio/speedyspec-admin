@@ -5,8 +5,10 @@ import CapturedNotice from './captured-notice.js';
 
 /**
  * Default implementation of core/notices: classic notice markup inside two live
- * regions that exist from the start, so that a notice added later is announced:
- * one `status` (polite) for success and info, one `alert` for errors and warnings.
+ * regions: a `status` (polite) one for success and info, which exists from the start so that
+ * a notice added later is announced, and an `alert` for errors and warnings, inserted with its
+ * first notice (an alert is announced when it is inserted) and removed with its last, so that
+ * no empty alert is in the accessibility tree, as on a classic screen.
  *
  * Notices with `html` (what the page's classic `admin_notices` callbacks printed) come
  * first, as a classic screen prints them above its content, each as it is through
@@ -31,7 +33,7 @@ export default {
 			<div v-if="captured().length > 0" class="wp-admin-notices__captured">
 				<CapturedNotice v-for="notice in captured()" :key="notice.id" :notice="notice" @dismiss="$emit( 'dismiss', $event )" />
 			</div>
-			<div class="wp-admin-notices__region wp-admin-notices__region--alert" role="alert">
+			<div v-if="inRegion( 'alert' ).length > 0" class="wp-admin-notices__region wp-admin-notices__region--alert" role="alert">
 				<NoticeItem v-for="notice in inRegion( 'alert' )" :key="notice.id" :notice="notice" @dismiss="$emit( 'dismiss', $event )" />
 			</div>
 			<div class="wp-admin-notices__region wp-admin-notices__region--status" role="status" aria-live="polite">

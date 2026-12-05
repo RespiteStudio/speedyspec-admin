@@ -6,7 +6,8 @@
  * shown as a button next to the message, and `markup`: the message as HTML with links or
  * code, as WordPress's endpoints send it, which core/notices shows through the kit's
  * InlineMarkup in place of `message` (which stays the plain text, used to tell notices apart).
- * `add()` never takes raw HTML.
+ * `add()` never takes raw HTML. A notice may carry the `code` of the settings error it shows,
+ * which names its element as classic settings_errors() does (`#setting-error-{code}`).
  *
  * `addCaptured({ html, assets })` is the frame's alone (runtime/protected.js provides it to the
  * frame as `capturedNotices`, and gives pages the service without it): it adds what a classic
@@ -24,6 +25,21 @@ const TYPES = [ 'success', 'error', 'warning', 'info' ];
  */
 export const noticeElementId = ( id ) => 'wp-admin-' + id;
 
+/** What a settings error code may be to name an element (`setting-error-{code}`). */
+const CODE = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Id of the element that shows `notice`: `setting-error-{code}` for a notice that carries a
+ * settings error code, as classic settings_errors() prints it; noticeElementId() otherwise.
+ */
+export const noticeDomId = ( notice ) => ( typeof notice?.code === 'string' && CODE.test( notice.code ) ? 'setting-error-' + notice.code : noticeElementId( notice?.id ) );
+
+/**
+ * The element that shows the notice `id`, by its own id or, for a notice named by its settings
+ * error code, by its `data-notice-id`.
+ */
+export const noticeElement = ( id, doc = globalThis.document ) => doc?.getElementById?.( noticeElementId( id ) ) ?? doc?.querySelector?.( '[data-notice-id="' + String( id ).replace( /["\\]/g, '' ) + '"]' ) ?? null;
+
 /** Live-region role for a notice type: errors and warnings interrupt, the rest wait. */
 export const liveRole = ( type ) => ( type === 'error' || type === 'warning' ? 'alert' : 'status' );
 
@@ -31,7 +47,7 @@ export function createNotices( { reactive = ( value ) => value } = {} ) {
 	const items = reactive( [] );
 	let next = 0;
 
-	function add( { type, message, dismissible = true, action, markup, scope } = {} ) {
+	function add( { type, message, dismissible = true, action, markup, scope, code } = {} ) {
 		if ( typeof message !== 'string' || message === '' ) {
 			return null;
 		}
@@ -50,6 +66,9 @@ export function createNotices( { reactive = ( value ) => value } = {} ) {
 		}
 		if ( owner !== undefined ) {
 			notice.scope = owner;
+		}
+		if ( typeof code === 'string' && CODE.test( code ) ) {
+			notice.code = code;
 		}
 		if ( action && typeof action.label === 'string' && action.label !== '' && typeof action.run === 'function' ) {
 			notice.action = { label: action.label, run: action.run };

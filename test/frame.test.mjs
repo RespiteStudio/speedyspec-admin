@@ -78,7 +78,7 @@ test( 'contract files have exactly the required shape', () => {
 		// 1.3.0: the page's heading is its data's `heading.title` when it gives one.
 		// 1.4.0: `heading.inPage` leaves the h1 to the page.
 		// 1.1.0 (admin-bar): the optional `homeUrl`, for the site link.
-		assert.equal( contract.version, name === 'frame' ? '1.4.0' : name === 'notices' || name === 'admin-bar' ? '1.1.0' : '1.0.0', name );
+		assert.equal( contract.version, name === 'frame' ? '1.4.0' : name === 'notices' ? '1.2.0' : name === 'admin-bar' ? '1.1.0' : '1.0.0', name );
 		assert.deepEqual( Object.keys( contract.slots ), SLOTS[ name ], name + ' slots' );
 		for ( const slot of Object.values( contract.slots ) ) {
 			assert.deepEqual( Object.keys( slot ), [ 'props' ] );
@@ -272,22 +272,26 @@ const regions = ( view ) => ( {
 } );
 const messages = ( region ) => findAll( region, byClass( 'notice' ) ).map( ( n ) => textOf( find( n, byTag( 'p' ) ) ) );
 
-test( 'notices are rendered inside two live regions that exist from the start', async () => {
+test( 'notices are rendered inside a status region that exists from the start and an alert inserted with its notices', async () => {
 	const notices = createNotices( { reactive } );
 	const view = mount( () => h( Contracted, { id: 'core/notices', notices: notices.items, onDismiss: notices.dismiss } ) );
 	await flush();
-	const { alert, status } = regions( view );
-	assert.equal( alert.props.role, 'alert' );
+	const { status } = regions( view );
+	// An empty alert is not in the accessibility tree, as on a classic screen; an alert is announced
+	// when it is inserted.
+	assert.ok( regions( view ).alert === null, 'no empty alert' );
 	assert.equal( status.props.role, 'status' );
 	assert.equal( status.props[ 'aria-live' ], 'polite' );
-	assert.deepEqual( [ messages( alert ), messages( status ) ], [ [], [] ] );
+	assert.deepEqual( messages( status ), [] );
 
 	notices.add( { type: 'success', message: 'Saved.' } );
 	notices.add( { type: 'error', message: 'Broken.' } );
 	notices.add( { type: 'info', message: 'Fixed.', dismissible: false } );
 	notices.add( { type: 'warning', message: 'Careful.' } );
 	await flush();
-	assert.equal( regions( view ).alert, alert, 'the same region element' );
+	const { alert } = regions( view );
+	assert.equal( alert.props.role, 'alert' );
+	assert.ok( regions( view ).status === status, 'the same status region element' );
 	assert.deepEqual( messages( alert ), [ 'Broken.', 'Careful.' ] );
 	assert.deepEqual( messages( status ), [ 'Saved.', 'Fixed.' ] );
 	const shown = findAll( status, byClass( 'notice' ) );
@@ -300,7 +304,10 @@ test( 'notices are rendered inside two live regions that exist from the start', 
 	assert.equal( textOf( dismiss ).trim(), 'Dismiss this notice.' );
 	dismiss.props.onClick();
 	await flush();
-	assert.deepEqual( messages( alert ), [ 'Careful.' ] );
+	assert.deepEqual( messages( regions( view ).alert ), [ 'Careful.' ] );
+	notices.dismiss( notices.items.find( ( notice ) => notice.message === 'Careful.' ).id );
+	await flush();
+	assert.ok( regions( view ).alert === null, 'gone with its last notice' );
 } );
 
 test( 'each notice element has the id noticeElementId() gives and can take focus', async () => {

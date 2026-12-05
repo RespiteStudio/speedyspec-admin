@@ -77,7 +77,7 @@ msgid "Dashboard"
 msgstr ""
 
 #: site/components/core/captured-notice.js:70
-#: site/components/core/notice-item.js:37
+#: site/components/core/notice-item.js:39
 #: site/kit/Notice.js:21
 msgid "Dismiss this notice."
 msgstr ""
@@ -376,7 +376,7 @@ msgstr ""
 #: site/components/core/options-all.js:137
 #: site/components/core/options-general.js:102
 #: site/components/core/options-privacy.js:114
-#: site/components/core/settings-form/use-settings-form.js:199
+#: site/components/core/settings-form/use-settings-form.js:211
 #: site/pages/ErrorScreen.js:40
 #: site/pages/Login.js:32
 msgid "WordPress cannot be reached right now. Please try again in a moment."
@@ -398,6 +398,6 @@ msgstr ""
 #: site/components/core/options-all.js:142
 #: site/components/core/options-privacy.js:116
 #: site/components/core/options-privacy.js:150
-#: site/components/core/settings-form/use-settings-form.js:202
+#: site/components/core/settings-form/use-settings-form.js:214
 msgid "Your changes could not be saved. Please try again."
 msgstr ""

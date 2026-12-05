@@ -35,6 +35,7 @@ function settingsData( overrides = {} ) {
 function render( data = settingsData(), { keepInput = [ 'title' ], onSaved, classicFields, settingsOf } = {} ) {
 	const dirty = [];
 	const added = [];
+	const dismissed = [];
 	let form = null;
 	const Page = defineComponent( {
 		props: { data: { type: Object, required: true } },
@@ -62,14 +63,17 @@ function render( data = settingsData(), { keepInput = [ 'title' ], onSaved, clas
 	} );
 	const view = mount( () => h( Page, { data } ), {
 		provide: {
-			notices: { add: ( notice ) => {
-				added.push( notice );
-				return 'n' + added.length;
-			} },
+			notices: {
+				add: ( notice ) => {
+					added.push( notice );
+					return 'n' + added.length;
+				},
+				dismiss: ( id ) => dismissed.push( id ),
+			},
 			pageState: { setDirty: ( value ) => dirty.push( value ), isDirty: () => dirty.at( -1 ) ?? false },
 		},
 	} );
-	return { view, dirty, added, form: () => form };
+	return { view, dirty, added, dismissed, form: () => form };
 }
 
 const byId = ( id ) => byProp( 'id', id );
@@ -173,6 +177,8 @@ test( 'createFormState: errorsOf keeps the markup of a settings error, for its n
 	assert.deepEqual( failed.fields, { a: 'Bad. See the docs.', b: 'Plain.' } );
 	assert.deepEqual( failed.markup, { a: markup } );
 	assert.deepEqual( failed.notices, [ { type: 'error', message: 'Bad. See the docs.', markup }, { type: 'error', message: 'Plain.' } ] );
+	// The settings error code names the classic notice (`#setting-error-{code}`).
+	assert.deepEqual( state.errorsOf( { code: 'admin_settings_errors', data: { errors: [ { field: 'a', code: 'settings_updated', message: 'Bad.', type: 'error' } ] } } ).notices, [ { type: 'error', message: 'Bad.', code: 'settings_updated' } ] );
 	assert.deepEqual( state.errorsOf( { code: 'rest_invalid_param', message: 'x', data: { params: { a: 'y' } } } ).markup, {} );
 } );
 
@@ -199,6 +205,52 @@ test( 'useSettingsForm: a settings error with a link is shown with its markup, a
 	submit( view );
 	await flush();
 	assert.deepEqual( form().errorMarkup.value, {}, 'Cleared with the errors.' );
+} );
+
+test( 'useSettingsForm: the notices of a save and of a refused save carry their settings error code', async () => {
+	api.respondWith( async () => ( { ...settingsData(), notices: [ { type: 'success', message: 'Settings saved.', code: 'settings_updated' } ] } ) );
+	const { view, added } = render();
+	await flush();
+	type( view, 'title', 'Good' );
+	submit( view );
+	await flush();
+	assert.equal( added[ 0 ].code, 'settings_updated' );
+
+	api.respondWith( async () => {
+		throw new ApiError( { status: 400, code: 'admin_settings_errors', message: 'Bad.', data: {
+			status: 400,
+			errors: [ { setting: 'general', code: 'settings_updated', message: 'Bad.', type: 'error', field: null } ],
+			settings: settingsData(),
+		} } );
+	} );
+	type( view, 'title', 'Again' );
+	submit( view );
+	await flush();
+	assert.equal( added[ 1 ].code, 'settings_updated' );
+} );
+
+test( 'useSettingsForm: a new save withdraws the notices of the save before, as a classic submit loads the screen again', async () => {
+	api.respondWith( async () => ( { ...settingsData(), notices: [ { type: 'success', message: 'Settings saved.', code: 'settings_updated' } ] } ) );
+	const { view, added, dismissed } = render();
+	await flush();
+	type( view, 'title', 'First' );
+	submit( view );
+	await flush();
+	assert.deepEqual( dismissed, [] );
+
+	api.respondWith( async () => {
+		throw new ApiError( { status: 400, code: 'admin_settings_errors', message: 'Bad.', data: { status: 400, errors: [ { setting: 'general', code: 'settings_updated', message: 'Bad.', type: 'error', field: null } ], settings: settingsData() } } );
+	} );
+	type( view, 'title', 'Second' );
+	submit( view );
+	await flush();
+	assert.deepEqual( dismissed, [ 'n1' ], 'The first save\'s "Settings saved." goes before the second save\'s notices show.' );
+	assert.equal( added.length, 2 );
+
+	type( view, 'title', 'Third' );
+	submit( view );
+	await flush();
+	assert.deepEqual( dismissed, [ 'n1', 'n2' ] );
 } );
 
 test( 'useSettingsForm: a partial save keeps the failed inputs that keep their input', async () => {

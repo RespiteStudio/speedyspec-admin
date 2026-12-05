@@ -1,7 +1,7 @@
 import { computed, inject, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import api from '@wp-admin/api';
 import { __ } from '../../../runtime/text.js';
-import { noticeElementId } from '../../../runtime/notices.js';
+import { noticeElement } from '../../../runtime/notices.js';
 import { collectLegacy, legacyNames } from '../../../kit/LegacyHtml.js';
 import { createFormState } from './state.js';
 
@@ -136,9 +136,18 @@ export function useSettingsForm( { data, route, fields, keepInput = [], controlI
 
 	const slotContext = computed( () => ( { values, setValue, errors: errors.value } ) );
 
+	// The notices of the last save: the next save withdraws them, as a classic submit loads the
+	// screen again with only its own settings errors.
+	let raised = [];
+
 	function addNotice( notice ) {
 		const markup = typeof notice.markup === 'string' && notice.markup !== '' ? { markup: notice.markup } : {};
-		return notices?.add( { type: notice.type, message: notice.message, ...markup, dismissible: true, scope: 'page' } ) ?? null;
+		const code = typeof notice.code === 'string' && notice.code !== '' ? { code: notice.code } : {};
+		const id = notices?.add( { type: notice.type, message: notice.message, ...markup, ...code, dismissible: true, scope: 'page' } ) ?? null;
+		if ( id !== null ) {
+			raised.push( id );
+		}
+		return id;
 	}
 
 	async function focusNotice( id ) {
@@ -146,7 +155,7 @@ export function useSettingsForm( { data, route, fields, keepInput = [], controlI
 			return;
 		}
 		await nextTick();
-		globalThis.document?.getElementById( noticeElementId( id ) )?.focus();
+		noticeElement( id )?.focus();
 	}
 
 	async function focusField( field ) {
@@ -170,6 +179,9 @@ export function useSettingsForm( { data, route, fields, keepInput = [], controlI
 		saving.value = true;
 		errors.value = {};
 		errorMarkup.value = {};
+		for ( const id of raised.splice( 0 ) ) {
+			notices?.dismiss?.( id );
+		}
 		const body = state.changedFields( values, saved.value, locked.value );
 		// The fields whose stored value the controls cannot show, as the endpoint says (ruling P7).
 		for ( const field of Array.isArray( settings.value.unshown ) ? settings.value.unshown : [] ) {

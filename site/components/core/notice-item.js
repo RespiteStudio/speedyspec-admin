@@ -1,4 +1,4 @@
-import { noticeElementId } from '../../runtime/notices.js';
+import { noticeDomId } from '../../runtime/notices.js';
 import InlineMarkup from '../../kit/InlineMarkup.js';
 
 /**
@@ -6,8 +6,10 @@ import InlineMarkup from '../../kit/InlineMarkup.js';
  * carries an `action` ({ label, run }), a button that runs it and then dismisses the notice.
  * A notice with `markup` shows it through the kit's InlineMarkup (links and code only, never
  * inserted as HTML); any other shows its `message` as text.
- * Its element has the id noticeElementId() gives and can take focus, so that a page can
- * move focus to a notice it raised.
+ * Its element has the id noticeDomId() gives (`setting-error-{code}` and the classic
+ * `settings-error` class for a notice with a settings error code, with its notice id in
+ * `data-notice-id`) and can take focus, so that a page can move focus to a notice it raised
+ * (noticeElement()).
  * Presentational part of core/notices.
  */
 export default {
@@ -19,7 +21,7 @@ export default {
 	emits: [ 'dismiss' ],
 	computed: {
 		elementId() {
-			return noticeElementId( this.notice.id );
+			return noticeDomId( this.notice );
 		},
 	},
 	methods: {
@@ -29,7 +31,7 @@ export default {
 		},
 	},
 	template: `
-		<div :id="elementId" tabindex="-1" :class="[ 'notice', 'notice-' + notice.type, { 'is-dismissible': notice.dismissible } ]">
+		<div :id="elementId" :data-notice-id="notice.code ? notice.id : null" tabindex="-1" :class="[ 'notice', 'notice-' + notice.type, { 'settings-error': Boolean( notice.code ), 'is-dismissible': notice.dismissible } ]">
 			<p v-if="notice.markup"><InlineMarkup :html="notice.markup" /></p>
 			<p v-else>{{ notice.message }}</p>
 			<p v-if="notice.action"><button type="button" class="button" @click="runAction">{{ notice.action.label }}</button></p>

@@ -66,3 +66,11 @@ test( 'markup shows its links through the inline markup and never as HTML; plain
 	expect( plain.find( 'b' ).exists() ).toBe( false );
 	expect( plain.find( 'p' ).text() ).toBe( 'Use <b>bold</b>.' );
 } );
+
+test( 'a notice with a settings error code has the classic id and settings-error class, and is still found by its notice id', () => {
+	const wrapper = show( notice( { type: 'success', message: 'Settings saved.', code: 'settings_updated' } ) );
+	const root = wrapper.find( 'div.notice' );
+	expect( root.attributes( 'id' ) ).toBe( 'setting-error-settings_updated' );
+	expect( root.classes() ).toEqual( [ 'notice', 'notice-success', 'settings-error', 'is-dismissible' ] );
+	expect( root.attributes( 'data-notice-id' ) ).toBe( 'notice-3' );
+} );

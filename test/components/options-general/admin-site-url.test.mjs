@@ -74,7 +74,7 @@ async function generalPage( data ) {
 	return wrapper;
 }
 
-const DESCRIPTION = 'Enter the address of the WordPress admin.';
+const DESCRIPTION = 'Enter the address of the WordPress admin: its scheme and host, with no path. If a wrong address keeps you out of the admin, set the right one with WP-CLI: wp option update admin_site_url https://admin.example.com';
 
 test( 'the Admin Address row follows Site Address, with its value and description', async () => {
 	const wrapper = await generalPage( settingsData() );
@@ -85,6 +85,7 @@ test( 'the Admin Address row follows Site Address, with its value and descriptio
 	expect( input.element.value ).toBe( 'http://localhost:8892' );
 	expect( wrapper.find( 'label[for="admin_site_url"]' ).text() ).toBe( 'Admin Address (URL)' );
 	expect( wrapper.find( '#admin_site_url-description' ).text() ).toBe( DESCRIPTION );
+	expect( wrapper.find( '#admin_site_url-description code' ).text() ).toBe( 'wp option update admin_site_url https://admin.example.com' );
 	expect( input.attributes( 'aria-describedby' ) ).toBe( 'admin_site_url-description' );
 	const ids = wrapper.findAll( 'input[type="url"]' ).map( ( el ) => el.attributes( 'id' ) );
 	expect( ids ).toEqual( [ 'siteurl', 'home', 'admin_site_url' ] );

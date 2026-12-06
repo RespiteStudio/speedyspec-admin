@@ -112,8 +112,11 @@ export default {
 			}
 		} );
 
+		// The WP-CLI command that sets the admin's address, shown as code: a command is never translated.
+		const recoveryCommand = 'wp option update admin_site_url https://admin.example.com';
+
 		return {
-			...form, cancelling, choices, tableFields, base, showLanguage, installing, text, cancelPending,
+			...form, cancelling, choices, tableFields, base, showLanguage, installing, text, cancelPending, recoveryCommand,
 		};
 	},
 	template: `
@@ -152,7 +155,7 @@ export default {
 
 					<Contracted v-if="has( 'admin_site_url' )" contract="core/settings-field" id="admin_site_url" :label="$__( 'Admin Address (URL)', 'wp-admin-site' )" :error="errors.admin_site_url" :error-markup="errorMarkup.admin_site_url">
 						<input name="admin_site_url" type="url" id="admin_site_url" :value="values.admin_site_url" @input="values.admin_site_url = $event.target.value" class="regular-text code" v-bind="aria( 'admin_site_url', 'admin_site_url-description' )">
-						<p class="description" id="admin_site_url-description">{{ $__( 'Enter the address of the WordPress admin.', 'wp-admin-site' ) }}</p>
+						<p class="description" id="admin_site_url-description">{{ $__( 'Enter the address of the WordPress admin: its scheme and host, with no path. If a wrong address keeps you out of the admin, set the right one with WP-CLI:', 'wp-admin-site' ) }} <code>{{ recoveryCommand }}</code></p>
 					</Contracted>
 
 					<Contracted contract="core/settings-field" id="new_admin_email" :label="$__( 'Administration Email Address', 'default' )" :error="errors.new_admin_email" :error-markup="errorMarkup.new_admin_email">

@@ -2,6 +2,10 @@
 
 const SITE_PREFIX = /^\/sites\/(\d+)(?=\/|$)/;
 const ALWAYS_PROXIED_SCREENS = new Set( [ 'admin-ajax.php', 'admin-post.php', 'async-upload.php', 'load-scripts.php', 'load-styles.php' ] );
+// Pages WordPress answers itself, top-level too: the installer, setup, upgrade and repair pages run before
+// or outside the admin (admin.php sends a stale database here, and a network upgrade loops back to each
+// site's upgrade.php), and network/edit.php runs a `network_admin_edit_{$action}` handler, then redirects.
+const ALWAYS_PROXIED_PAGES = /^(?:install\.php|setup-config\.php|upgrade\.php|maint\/repair\.php|network\/edit\.php)(?=$|[/;?#])/;
 const ASSET_DIRS = [ 'css/', 'js/', 'images/' ];
 
 const HOP_BY_HOP = new Set( [ 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection' ] );
@@ -53,7 +57,7 @@ export function classify( method, pathname, secFetchDest, frameHeader, search = 
 	if ( ! isScreen ) {
 		return 'proxy';
 	}
-	if ( ALWAYS_PROXIED_SCREENS.has( inside.split( /[/;?#]/ )[ 0 ] ) ) {
+	if ( ALWAYS_PROXIED_SCREENS.has( inside.split( /[/;?#]/ )[ 0 ] ) || ALWAYS_PROXIED_PAGES.test( inside ) ) {
 		return 'proxy';
 	}
 	if ( method !== 'GET' && method !== 'HEAD' ) {

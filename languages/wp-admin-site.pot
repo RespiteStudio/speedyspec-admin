@@ -43,7 +43,7 @@ msgstr ""
 msgid "A plugin changes this setting's template, which this screen does not show."
 msgstr ""
 
-#: site/components/core/options-general.js:153
+#: site/components/core/options-general.js:156
 msgid "Admin Address (URL)"
 msgstr ""
 
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Dismiss this notice."
 msgstr ""
 
-#: site/components/core/options-general.js:155
-msgid "Enter the address of the WordPress admin."
+#: site/components/core/options-general.js:158
+msgid "Enter the address of the WordPress admin: its scheme and host, with no path. If a wrong address keeps you out of the admin, set the right one with WP-CLI:"
 msgstr ""
 
 #: site/runtime/PageHost.js:281
@@ -298,8 +298,8 @@ msgstr ""
 msgid "The widgets could not be loaded."
 msgstr ""
 
-#: site/components/core/options-general.js:144
-#: site/components/core/options-general.js:149
+#: site/components/core/options-general.js:147
+#: site/components/core/options-general.js:152
 msgid "This address is set in the site configuration file and cannot be changed here."
 msgstr ""
 

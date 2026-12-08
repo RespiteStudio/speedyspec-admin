@@ -1,6 +1,6 @@
 import test from './helpers/node-test-shim.mjs';
 import assert from 'node:assert/strict';
-import { createNotices, liveRole } from '../site/runtime/notices.js';
+import { createNotices, liveRole, noticeDomId, noticeElementId } from '../site/runtime/notices.js';
 
 test( 'add() keeps notices in order with ids and defaults', () => {
 	const notices = createNotices();
@@ -120,4 +120,18 @@ test( 'add() never takes raw HTML', () => {
 	// A captured notice and a message notice never stand for each other.
 	notices.addCaptured( { html: '<p>Text.</p>' } );
 	assert.notEqual( notices.add( { type: 'info', message: '', html: '<p>Text.</p>' } ), notices.items[ 1 ].id );
+} );
+
+test( 'add() keeps a settings error code, as classic settings_errors() names its notice by it', () => {
+	const notices = createNotices();
+	const id = notices.add( { type: 'success', message: 'Settings saved.', code: 'settings_updated' } );
+	assert.equal( notices.items[ 0 ].code, 'settings_updated' );
+	assert.equal( noticeDomId( notices.items[ 0 ] ), 'setting-error-settings_updated' );
+	assert.equal( id, notices.items[ 0 ].id );
+	notices.add( { type: 'info', message: 'Plain.' } );
+	assert.equal( Object.hasOwn( notices.items[ 1 ], 'code' ), false );
+	assert.equal( noticeDomId( notices.items[ 1 ] ), noticeElementId( notices.items[ 1 ].id ) );
+	// Only a code an id can hold.
+	notices.add( { type: 'info', message: 'Odd.', code: 'a b"' } );
+	assert.equal( Object.hasOwn( notices.items[ 2 ], 'code' ), false );
 } );

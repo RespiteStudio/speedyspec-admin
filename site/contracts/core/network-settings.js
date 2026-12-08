@@ -11,7 +11,8 @@
  * `pluginFieldsHtml` (what plugins print on `wpmu_options`, or null) with `pluginFieldsNote`,
  * `cancelLabel`, `saveRoute` and `cancelRoute` (relative to `wp-admin/v1/`, with
  * `context=network`); or `{ context, refusal, title }` when the classic screen refuses
- * (`refusal`: `{ status, heading, message }`, text).
+ * (`refusal`: `{ status, heading, message }`, text). Since 1.1.0 a field's `type` may be `url`
+ * (the Admin Address row, `admin_site_url`, after the network admin email).
  *
  * Each row of a section is `{ name, id, label, type, value, description, descriptionHidden, text,
  * options, min, input, notice }`: `type` is `text`, `email`, `number`, `textarea`, `radio`
@@ -40,7 +41,7 @@
  */
 export default {
 	id: 'core/network-settings',
-	version: '1.0.0',
+	version: '1.1.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {

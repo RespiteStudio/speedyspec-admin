@@ -20,6 +20,20 @@ test('admin-post, async-upload, load-scripts, load-styles are always proxied', (
 		assert.equal(classify('GET', `/wp-admin/${f}`, 'document'), 'proxy', f);
 	}
 });
+test('the installer, setup, upgrade and repair pages and the network action handler reach WordPress top-level, never the shell', () => {
+	for ( const f of [ 'install.php', 'setup-config.php', 'upgrade.php?_wp_http_referer=%2Fwp-admin%2F', 'upgrade.php?step=1', 'maint/repair.php', 'network/edit.php?action=myplugin_flush&_wpnonce=abc' ] ) {
+		const [ file, query = '' ] = f.split( '?' );
+		for ( const prefix of [ '', '/sites/2' ] ) {
+			assert.equal(classify('GET', `${prefix}/wp-admin/${file}`, 'document', undefined, query), 'proxy', `${prefix} ${f}`);
+			assert.equal(classify('GET', `${prefix}/wp-admin/${file}`, undefined, undefined, query), 'proxy', `loopback ${prefix} ${f}`);
+		}
+	}
+});
+test('screens that share a name with a forwarded file in another directory are still the SPA', () => {
+	for ( const p of [ '/wp-admin/network/upgrade.php', '/wp-admin/network/index.php', '/wp-admin/edit.php', '/wp-admin/network/sites.php', '/wp-admin/maint/other.php' ] ) {
+		assert.equal(classify('GET', p, 'document'), 'spa', p);
+	}
+});
 test('REST, content and includes are proxied', () => {
 	for ( const p of [ '/wp-json/', '/wp-json/wp/v2/posts', '/wp-content/uploads/a.png', '/wp-includes/js/jquery/jquery.js' ] ) {
 		assert.equal(classify('GET', p, 'document'), 'proxy', p);

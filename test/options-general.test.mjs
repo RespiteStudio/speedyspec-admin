@@ -104,7 +104,7 @@ const rowOf = ( container, field ) => find( container, ( el ) => el.tag === 'tr'
 
 test( 'the contracts have the established shape and versions (settings-field 1.1.0, with errorMarkup)', () => {
 	const expected = {
-		'options-general': { version: '1.0.0', props: [ 'data', 'page' ], slots: [ 'before-fields', 'after-fields', 'after-submit' ], emits: [ 'saved' ] },
+		'options-general': { version: '1.1.0', props: [ 'data', 'page' ], slots: [ 'before-fields', 'after-fields', 'after-submit' ], emits: [ 'saved' ] },
 		'form-table': { version: '1.0.0', props: [], slots: [ 'default', 'before-rows', 'after-rows' ], emits: [] },
 		'settings-field': { version: '1.1.0', props: [ 'id', 'label', 'description', 'locked', 'error', 'errorMarkup', 'group', 'icon' ], slots: [ 'default', 'after-control' ], emits: [] },
 	};

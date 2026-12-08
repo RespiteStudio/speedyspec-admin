@@ -79,7 +79,8 @@ export function createFormState( { fields, keepInput = [], controlIds = {} } ) {
 						put( fieldMarkup, item.field, markup );
 					}
 				}
-				notices.push( { type: item?.type ?? 'error', message: String( item?.message ?? '' ), ...( markup ? { markup } : {} ) } );
+				const code = typeof item?.code === 'string' && item.code !== '' ? { code: item.code } : {};
+				notices.push( { type: item?.type ?? 'error', message: String( item?.message ?? '' ), ...( markup ? { markup } : {} ), ...code } );
 			}
 			settings = error.data.settings && typeof error.data.settings === 'object' ? error.data.settings : null;
 		} else {

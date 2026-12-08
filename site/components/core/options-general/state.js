@@ -13,6 +13,7 @@ export const FIELDS = [
 	'blogdescription',
 	'siteurl',
 	'home',
+	'admin_site_url',
 	'new_admin_email',
 	'users_can_register',
 	'default_role',
@@ -24,7 +25,7 @@ export const FIELDS = [
 ];
 
 /** Fields whose input is kept when saving it fails; selectors show the saved value again. */
-export const KEEP_INPUT = [ 'blogname', 'blogdescription', 'siteurl', 'home', 'new_admin_email', 'date_format', 'time_format' ];
+export const KEEP_INPUT = [ 'blogname', 'blogdescription', 'siteurl', 'home', 'admin_site_url', 'new_admin_email', 'date_format', 'time_format' ];
 
 /** The control that takes focus for a field, where its id is not the field name. */
 export const CONTROL_IDS = { date_format: 'date_format_custom', time_format: 'time_format_custom' };

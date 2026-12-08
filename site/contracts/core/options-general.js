@@ -4,7 +4,9 @@
  * `data` is what `wp-admin/v1/settings/general` returns (the page's router data): the
  * field values as the controls show them (only the fields the site has), `unshown`
  * (fields whose stored value the controls cannot show, which a save sends as shown),
- * `choices`, `preview`, `locked`, `multisite` and `legacySections`; the router data also
+ * `choices`, `preview`, `locked`, `multisite` and `legacySections`. Since 1.1.0 a single site's
+ * data also has `admin_site_url`, the detached admin's address (a network setting on a network,
+ * where the data leaves it out); the router data also
  * has `adminEmailUpdated` (whether the page's address says the administration email was
  * updated). `page` is the router's page. The page host renders
  * the page title as the top-level heading; an implementation renders none of its own.
@@ -24,7 +26,7 @@ const fieldSlot = {
 
 export default {
 	id: 'core/options-general',
-	version: '1.0.0',
+	version: '1.1.0',
 	// A page's contract: the proxy serves its files only to users who may open the page.
 	page: true,
 	props: {
